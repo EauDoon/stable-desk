@@ -1,1 +1,76 @@
-{}
+{
+  "checkedAt": "2026-09-30T15:50:56.984Z",
+  "method": "Unauthenticated public GET; separate from browser search-source access.",
+  "results": [
+    {
+      "id": "S-G01",
+      "url": "https://www.circle.com/circle-mint",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G02",
+      "url": "https://docs.stripe.com/payments/stablecoin-payments",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G03",
+      "url": "https://www.paypal.com/us/digital-wallet/manage-money/crypto/pyusd",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G04",
+      "url": "https://www.visa.com/en-us/products/visa-stablecoin-platform",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G05",
+      "url": "https://www.mastercard.com/global/en/news-and-trends/press/2025/april/mastercard-unveils-end-to-end-capabilities-to-power-stablecoin-transactions-from-wallets-to-checkouts.html",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G06",
+      "url": "https://www.paxos.com/pyusd",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G07",
+      "url": "https://www.coinbase.com/en-gb/usdc",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G08",
+      "url": "https://docs.solanapay.com/",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G09",
+      "url": "https://developers.uniswap.org/docs/get-started/concepts/liquidity-providers/concentrated-liquidity",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    },
+    {
+      "id": "S-G10",
+      "url": "https://usa.visa.com/about-visa/newsroom/press-releases.releaseId.19881.html",
+      "status": null,
+      "verdict": "unavailable-to-client",
+      "error": "fetch failed"
+    }
+  ]
+}
