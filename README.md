@@ -36,7 +36,7 @@ Then try the main loop:
 3. **Decisions:** save a local assessment against the current evidence revisions.
 4. **Workspace & data:** export the workspace. The export is your backup and the only way to move work to another device.
 
-The current release is 4.3.0. Release notes for every version are in the [changelog](CHANGELOG.md).
+The current source version is 5.0.0. Release notes for every version are in the [changelog](CHANGELOG.md).
 
 ## Using the desk
 
@@ -45,6 +45,12 @@ In **Evidence**, filter the review queue by sources, assumptions or decisions. B
 After adopting evidence in **Source review**, open **Research desk > Workspace & data (the Workspace backup and import button) > Preview adopted source review**. Inspect the snapshot, then choose **Use in this browser**. Pending candidates stay in Source review. Both stores remain separate, later changes require another import, and exports remain the backup and cross-device path. Stale previews and cross-profile draft rebases cannot silently replace newer work.
 
 The public baseline is dated **November 27, 2026** (`2026-11-27.generic.3`). It adds a Regulation lane (the OCC final rule implementing the GENIUS Act, effective January 18, 2027, and MAS's stablecoin consultation) and dated releases on Tempo, Visa settlement, Mastercard and BVNK, and Circle Arc. PayPal's PYUSD page could not be reread on that date, so its source check shows as overdue in the review queue. A workspace saved on the earlier `2026-09-30.generic.2` baseline keeps that baseline, because every saved workspace carries its own copy. The desk labels it **Earlier baseline** and says what changed since; export it, then use **Reset local workspace** to start on the new one. Real product names, source titles, URLs and historical dates remain original. Sources about USDC, PYUSD or Open USD never prove STABLE acceptance. Token supply and aggregate transfers do not establish payment adoption.
+
+## Review a question across sources
+
+Open **Review casebook** from the research desk or Source review, or visit [casebook.html](casebook.html). Register the question, sources, owner and review policy. Record dated observations and compare revisions. Route contradictions to a named reviewer with a deadline. Resolving an escalation requires follow-up evidence on the same source. A second named reviewer can accept the evidence when all of the case’s conditions are met.
+
+Use the queue for overdue work and escalations. An accepted finding reopens when its evidence changes or expires. Inspect its earlier basis, hand over the case with a reason, or export a cited text brief. Download the JSON journal to recover in a new browser profile. [Workflow, scope ledger, trust boundaries and migration](docs/CASEBOOK.md).
 
 ## Trace source dependencies
 In **Changes**, download the current profile’s source dependency report. To model an outage without touching your workspace, pass the same baseline or exported workspace to the offline tool:
@@ -84,6 +90,8 @@ A configured real research subject remains unverified. Intended markets, currenc
 
 ## Status and limits
 
+The hosted-release entry below is a historical observation from November 27. The current source includes the casebook.
+
 | Status on 27-11-2026 | Evidence |
 | --- | --- |
 | Hosted release | v4.3.0 (refreshed 27-11-2026 public baseline with a Regulation lane, earlier-baseline notice, evidence atlas, new review periods, reviewed candidates, export status and the change report) is tagged on `main` and published as the [v4.3.0 release](https://github.com/EauDoon/stable-desk/releases/tag/v4.3.0). A merge to `main` deploys production at [stable-desk.vercel.app](https://stable-desk.vercel.app). The last recorded hosted check is in the [deployment notes](docs/DEPLOYMENT.md). Hosted interaction acceptance, every flow run on the live URL, remains unverified |
@@ -113,7 +121,7 @@ npm run audit:content
 npm run preview -- --host 0.0.0.0 --port 4174
 ```
 
-`dist/` is the complete static app: `index.html` for the research desk and `review.html` for source review. The only server-side piece is `api/check.js`, a function that fetches one fixed public URL with a short per-process cooldown. It stores no research records and needs no environment variables. `npm run test:clock` reruns the unit suite with the wall clock moved to `SHIFT_NOW` (default 2030-01-01), so a test that reads today's date instead of `tests/clock.js` fails at once. Browser tests use Playwright's installed Chromium, or set `CHROMIUM_PATH`; packaging/audit use Python 3. New reports, screenshots and ZIPs go to ignored `test-results/`; checked-in `artifacts/` are historical. On Windows use `npm.cmd`. Packaging and the audit run through `scripts/python.mjs`, which uses the first working Python 3 among `PYTHON`, `python3`, `python` and (on Windows) `py -3`, skipping an app-alias stub or a Python 2; set `PYTHON` to an interpreter's path to choose one. Current files, build and unpacked ZIP are scanned; Git history is deliberately excluded. The audit's guarded terms are never stored in the repository: it reads them from a local file outside the tree, named by `STABLE_DESK_AUDIT_TERMS` or by default `stable-desk-audit-terms.txt` beside the repository folder, reports findings by term number only, and exits 2 with its structural checks still run when that file is absent.
+`dist/` is the complete static app: `index.html` for the research desk and `review.html` for source review, `atlas.html` for the evidence atlas and `casebook.html` for multi-source cases. The only server-side piece is `api/check.js`, a function that fetches one fixed public URL with a short per-process cooldown. It stores no research records and needs no environment variables. `npm run test:clock` reruns the unit suite with the wall clock moved to `SHIFT_NOW` (default 2030-01-01), so a test that reads today's date instead of `tests/clock.js` fails at once. Browser tests use Playwright's installed Chromium, or set `CHROMIUM_PATH`; packaging/audit use Python 3. New reports, screenshots and ZIPs go to ignored `test-results/`; checked-in `artifacts/` are historical. On Windows use `npm.cmd`. Packaging and the audit run through `scripts/python.mjs`, which uses the first working Python 3 among `PYTHON`, `python3`, `python` and (on Windows) `py -3`, skipping an app-alias stub or a Python 2; set `PYTHON` to an interpreter's path to choose one. Current files, build and unpacked ZIP are scanned; Git history is deliberately excluded. The audit's guarded terms are never stored in the repository: it reads them from a local file outside the tree, named by `STABLE_DESK_AUDIT_TERMS` or by default `stable-desk-audit-terms.txt` beside the repository folder, reports findings by term number only, and exits 2 with its structural checks still run when that file is absent.
 
 `npm run report:changes -- <export.json> [--profile <id>]` prints the same change report for any file the desk imports (a v1 or v2 workspace export, a generic baseline or Source review's adopted workspace) without writing anything; `--help` lists the options, and it exits 1 for an unreadable or invalid file and 2 for a usage error.
 

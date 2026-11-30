@@ -23,6 +23,7 @@ for (const file of [
   "index.html",
   "review.html",
   "atlas.html",
+  "casebook.html",
   "favicon.svg",
   "README.md",
   "CHANGELOG.md",
