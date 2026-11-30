@@ -1129,7 +1129,7 @@ export function serializeWorkspace(seed, ws, limit = IMPORT_LIMIT_BYTES) {
 }
 export function parseV2Import(input) {
   assert(typeof input === "string", "Import must be JSON text.");
-  assert(input.length <= IMPORT_LIMIT_BYTES, "Import is limited to 4 MB.");
+  assert(input.length <= IMPORT_LIMIT_BYTES && new TextEncoder().encode(input).byteLength <= IMPORT_LIMIT_BYTES, "Import is limited to 4 MB.");
   let parsed;
   try {
     parsed = JSON.parse(input);
