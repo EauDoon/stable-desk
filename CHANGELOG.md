@@ -17,6 +17,17 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-11-30
+
+### Added
+
+- Register a genuine fork as an evidence dispute, inspect and download both original branches, and block acceptance until another reviewer cites and adjudicates the divergent records. A reassessment requires a new observation on the contested source lineage.
+- Review handovers, case packages and full backups carry the contested evidence and resolution through historical replay, late receipt and forwarding.
+
+### Changed
+
+- Case package intake rejects duplicate JSON member names before original file bytes can be retained. Fork archives share the existing workspace capacity and have explicit verification bounds. [Raw evidence, acceptance and compatibility](docs/CASEBOOK.md#adjudicate-diverging-evidence).
+
 ## [5.2.0] - 2026-11-30
 
 ### Added
@@ -379,6 +390,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.3.0]: docs/CASEBOOK.md#adjudicate-diverging-evidence
 [5.2.0]: docs/CASEBOOK.md#hand-off-one-case
 [5.1.0]: docs/CASEBOOK.md#replace-a-source-that-moved
 [5.0.0]: docs/CASEBOOK.md
