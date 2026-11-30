@@ -21,6 +21,25 @@ Use **Source replacement history** to inspect retired observations. Expand a pas
 
 The successor must have a different URL from the outgoing reference and satisfy the original publisher and host policy. For an updated passage at the same URL, record a capture. Returning to an older URL after an intervening move creates a fresh source identity and requires new evidence.
 
+## Hand off one case
+
+Open the current case and select **Download case package**. The compact JSON file contains that case’s original commands and UTC review times, including its signed decisions, citations, source replacements and escalation history. Its event numbers and digest chain start from the first event in this case. **Download handover** uses the same case-local numbering for the human-readable report.
+
+On the recipient browser, use **Receive a case → Preview case package**. Inspect the case ID, event counts and digest. A new case can be added. If the recipient’s case is an exact prefix, confirm to append the missing events. A duplicate or older delivery leaves the local case intact. If the histories diverge, the preview shows the first contested event, including field differences and both records. Inspect the other version in an empty browser profile if needed. An intervening edit in another tab invalidates the confirmation. Load the latest saved casebook and preview the package again.
+
+The package contains no sibling case records, global event numbers or global journal hash. Text that a reviewer deliberately placed in the selected case travels with it. Check excerpts and notes before handing over the file. Confirmed imports retain existing local events and do not contact any source, issuer or recipient. The recipient’s local receipt clock must be at least as late as the latest incoming event. A package can still be verified and inspected before that time.
+
+To verify the chain, schema and case transitions offline, run:
+
+```sh
+npm run case:verify -- selected-case.json
+node scripts/verify-case.mjs selected-case.json --against recipient-backup.json
+```
+
+The JSON result identifies the case, digest, active source IDs, decisions, source moves and open escalations. With a recipient backup it also reports the proposed reconciliation. A well-formed divergent package is valid input and reports a fork. An invalid or oversized file exits 1; a usage error exits 2. These commands only read the files. The digest does not identify or authenticate a sender.
+
+A fresh recipient can adopt a case-local chain exactly. A recipient with an existing journal appends incoming events at its local receipt time and keeps each original review time. Historical views assess the evidence on the original event’s date. The current view uses today. Re-exporting an unchanged case produces the same portable chain from either browser.
+
 ## Scope and acceptance ledger
 
 The previous workflow supported individual desk updates, dependency reports, and a snapshot-diff inbox for one watched public page. It did not bind an independently reviewed, multi-source question to a reconstructible disposition. The following ledger names the test for each change. All examples in the casebook regression suites use local records.
@@ -42,6 +61,8 @@ The previous workflow supported individual desk updates, dependency reports, and
 
 The second release adds replacement, multi-hop escalation transfer, historical citation export and prior-release compatibility tests. Its [browser replacement tests](../tests/casebook-replacement.spec.js) cover retained evidence, history and concurrent workspace edits. The named model tests are in [casebook.test.mjs](../tests/casebook.test.mjs) and browser acceptance is in [casebook.spec.js](../tests/casebook.spec.js). Run `node --test tests/casebook.test.mjs` and `npx --no-install playwright test tests/casebook.spec.js` from the repository root.
 
+The third release adds a [portable-package model suite](../tests/case-package.test.mjs) and [desktop/mobile recipient workflows](../tests/case-package.spec.js). They exercise selected-case privacy, re-export identity, late receipt, old decisions, source lineage, duplicates, forks, stale previews, discarded invalid files and size-limited reconciliation.
+
 ## Storage and migration
 
 The casebook starts empty in a dedicated IndexedDB database on this browser origin. Existing desk profiles, v1/v2 workspace exports and v4 reviewed candidates retain their existing readers. There is no automatic conversion. To use earlier research in a new case, select or register its source references and record the relevant dated passages. Source catalogue selections copy the source metadata as it existed when the case was registered.
@@ -51,3 +72,5 @@ Each successful transaction checks the previous journal revision and commits the
 Dates use the device clock in UTC. The case question and evidence policy are pinned at intake. A source can be replaced one for one while retaining its lineage. Register a new case to change the question, required source count or corroboration policy. A capture is a reviewer's account of a source. The casebook does not retrieve the source, verify its authorship or authenticate a reviewer. Names are self-reported. Different publisher labels and hostnames satisfy a local counting rule and can share ownership or editorial control. Digests and replay detect accidental mutation within a backup. Someone able to rewrite the whole journal can recompute them. The accepted disposition concerns the case’s evidence only.
 
 A journal from 5.0.0 opens in 5.1.0 with the original event hashes. Once a replacement has been recorded, use 5.1.0 or later to read that journal. Export before downgrading if an earlier installation must keep a pre-replacement copy. A valid backup ahead of the device clock stays readable, but new events must follow the newest recorded timestamp. Correct the device time if it is wrong. If a historical event was recorded in the future, keep its journal and export intact. Use a fresh browser profile for urgent new work until its timestamp passes.
+
+Version 5.2.0 reads prior full backups. A full journal upgrades from `stable-desk-casebook/1` to `stable-desk-casebook/2` when case events are imported into a nonempty destination. Its existing prefix and hashes stay intact. Older applications cannot read a receipt-bearing full backup. Keep a pre-import backup if you need the earlier reader. The portable envelope is `stable-desk-case/1`. Its nested journal contains the selected case’s events with original timestamps and no receipt fields. Use the new package intake for that envelope and the existing full-backup intake for a complete journal. Full workspaces remain limited to two MiB; a case package allows another 1,024 bytes for the envelope. An extension that would exceed a recipient’s capacity is refused as a whole.

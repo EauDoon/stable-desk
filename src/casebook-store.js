@@ -3,6 +3,8 @@
 // journal intact; a stale reader must explicitly reload before retrying.
 import { append, emptyBook, serializeBook, validateBook } from "./casebook.js";
 
+import { reconcileCase } from "./case-package.js";
+
 const DB = "stable-desk-source-casebook";
 const TABLE = "journals";
 const KEY = "active";
@@ -27,7 +29,7 @@ async function access(update) {
           const book =
             get.result === undefined ? emptyBook() : validateBook(get.result);
           result = update ? update(book) : book;
-          if (update) store.put(serializeBook(result), KEY);
+          if (update && result !== book) store.put(serializeBook(result), KEY);
         } catch (error) {
           failure = error;
           tx.abort();
@@ -72,5 +74,12 @@ export function restoreBook(expected, replacement) {
         "Restore would discard or replace existing case history. Use an empty browser profile for this backup.",
       );
     return incoming;
+  });
+}
+
+export function importCase(expected, pack) {
+  return access((current) => {
+    compare(current, expected);
+    return reconcileCase(current, pack);
   });
 }

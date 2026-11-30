@@ -8,7 +8,7 @@ export async function readBoundedUtf8(path, limit) {
   try {
     const info = await file.stat();
     if (!info.isFile()) throw new Error("Import must be a regular file.");
-    if (info.size > limit) throw new Error("Import exceeds 4 MB.");
+    if (info.size > limit) throw new Error(`Import exceeds the ${limit}-byte limit.`);
     const chunks = [];
     let total = 0;
     while (total <= limit) {
@@ -16,7 +16,7 @@ export async function readBoundedUtf8(path, limit) {
       const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
       if (bytesRead === 0) break;
       total += bytesRead;
-      if (total > limit) throw new Error("Import exceeds 4 MB.");
+      if (total > limit) throw new Error(`Import exceeds the ${limit}-byte limit.`);
       chunks.push(buffer.subarray(0, bytesRead));
     }
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, total));
