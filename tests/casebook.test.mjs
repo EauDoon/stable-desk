@@ -384,3 +384,187 @@ test("the downloadable serialization restores at the two-MiB UTF-8 boundary", ()
     /size limit/,
   );
 });
+
+const successor = (oldId = "alpha", nextId = "new-alpha") => ({
+  type: "replace",
+  caseId: intake.caseId,
+  actor: "Scope editor",
+  sourceId: oldId,
+  source: {
+    id: nextId,
+    title: "Successor " + nextId,
+    publisher: "alpha",
+    url: "https://alpha.example/" + nextId,
+  },
+  reason: "The publisher moved this fixture to a new source document.",
+});
+
+test("replacement preserves the original decision and starts a missing evidence requirement for its successor", () => {
+  const original = run(intake, capture("alpha"), capture("beta"), verdict);
+  const originalBytes = serializeBook(original);
+  const changed = append(original, successor(), at);
+  assert.equal(serializeBook(original), originalBytes);
+  const before = replay(changed, 4)[0],
+    after = current(changed);
+  assert.equal(before.sources[0].url, sources[0].url);
+  assert.deepEqual(before.replacements, []);
+  assert.deepEqual(after.replacements[0].previousSource, sources[0]);
+  assert.deepEqual(after.decisions[0].basis, before.decisions[0].basis);
+  assert.equal(assess(before, on).status, "current");
+  assert.equal(assess(after, on).status, "reopened");
+  assert.deepEqual(
+    assess(after, on).coverage.map((r) => [r.source.id, r.condition]),
+    [
+      ["new-alpha", "missing"],
+      ["beta", "supports"],
+    ],
+  );
+  assert.throws(() => append(changed, verdict, at), /missing/);
+  assert.throws(() => append(changed, capture("alpha"), at), /outside/);
+  assert.throws(() => append(changed, escalation, at), /outside/);
+  const recaptured = append(changed, capture("new-alpha"), at);
+  const reaccepted = append(recaptured, verdict, at);
+  assert.deepEqual(
+    current(reaccepted).decisions.map((d) => d.basis[0].sourceId),
+    ["alpha", "new-alpha"],
+  );
+  assert.equal(assess(current(reaccepted), on).status, "current");
+});
+
+test("multi-hop succession moves open escalations and requires follow-up dated after the latest transfer", () => {
+  const start = run(
+    intake,
+    escalation,
+    capture("alpha"),
+    successor(),
+    capture("new-alpha"),
+  );
+  const later = "2026-12-01T10:00:00.000Z";
+  const next = append(start, successor("new-alpha", "third"), later);
+  const restored = validateBook(serializeBook(next));
+  const issue = current(restored).issues[0];
+  assert.equal(issue.sourceId, "alpha");
+  assert.equal(issue.currentSourceId, "third");
+  assert.equal(issue.followUpFrom.seq, 6);
+  assert.deepEqual(
+    current(restored).replacements.map((r) => r.transferredIssues),
+    [["issue-a"], ["issue-a"]],
+  );
+  assert.equal(replay(restored, 5)[0].issues[0].currentSourceId, "new-alpha");
+  assert.match(queue(restored, "2026-12-01")[0].reason, /third/);
+  assert.throws(() => append(restored, resolve, later), /follow-up/);
+  const oldObserved = append(restored, capture("third"), later);
+  assert.throws(() => append(oldObserved, resolve, later), /follow-up/);
+  const fresh = append(
+    oldObserved,
+    capture("third", { observed: "2026-12-01", locator: "Successor appendix" }),
+    later,
+  );
+  assert.throws(
+    () => append(fresh, { ...resolve, actor: "Raised By" }, later),
+    /other than the escalator/,
+  );
+  const closed = append(fresh, resolve, later);
+  assert.equal(current(closed).issues[0].resolution.evidenceSeq, 8);
+  assert.match(
+    brief(closed, intake.caseId, "2026-12-01"),
+    /Follow-up source: third/,
+  );
+  assert.match(
+    brief(closed, intake.caseId, "2026-12-01"),
+    /Successor appendix/,
+  );
+});
+
+test("closed escalations remain attached to their actual document and capture", () => {
+  const base = run(intake, escalation, capture("alpha"), resolve, successor());
+  const item = current(base);
+  assert.deepEqual(item.replacements[0].transferredIssues, []);
+  assert.equal(item.issues[0].currentSourceId, "alpha");
+  assert.equal(item.issues[0].resolution.evidenceSeq, 3);
+  assert.match(
+    brief(base, intake.caseId, on),
+    /#3 · alpha · alpha · alpha synthetic manual/,
+  );
+});
+
+test("a replacement cannot alias an active or historical ID or weaken the case's evidence policy", () => {
+  const base = run(intake, successor());
+  const next = successor("new-alpha", "following");
+  for (const [override, pattern] of [
+    [{ id: "alpha" }, /Retired IDs/],
+    [{ id: "beta" }, /Duplicate source ID/],
+    [
+      { url: "https://alpha.example/new-alpha#section" },
+      /different source URL/,
+    ],
+    [{ url: sources[1].url }, /Duplicate source ID or URL/],
+    [{ publisher: "beta" }, /publisher and host minimum/],
+    [{ url: "https://beta.example/new" }, /publisher and host minimum/],
+    [{ url: "https://user@other.example/next" }, /without credentials/],
+    [{ url: "http://other.example/next" }, /HTTPS/],
+  ])
+    assert.throws(
+      () =>
+        append(base, { ...next, source: { ...next.source, ...override } }, at),
+      pattern,
+    );
+  assert.throws(
+    () => append(base, { ...next, sourceId: "alpha" }, at),
+    /outside/,
+  );
+  assert.throws(() => append(base, { ...next, reason: "" }, at), /rationale/);
+  // A documented return to an earlier URL uses a fresh identity and fresh evidence.
+  const returned = append(
+    base,
+    { ...next, source: { ...sources[0], id: "following" } },
+    at,
+  );
+  assert.equal(assess(current(returned), on).coverage[0].latest, null);
+});
+
+test("handover includes the original passage actually signed after a revision or a replacement", () => {
+  const original = run(
+    intake,
+    capture("alpha", { excerpt: "First signed exact passage." }),
+    capture("beta"),
+    verdict,
+  );
+  const revised = append(
+    original,
+    capture("alpha", { excerpt: "Current different passage." }),
+    at,
+  );
+  for (const book of [revised, append(revised, successor(), at)]) {
+    const report = brief(book, intake.caseId, on);
+    assert.match(report, /First signed exact passage\./);
+    assert.match(
+      report,
+      /#2 · alpha · alpha · alpha synthetic manual · https:\/\/alpha\.example\/reference/,
+    );
+    assert.match(report, /alpha@2, beta@3/);
+  }
+});
+
+test("an original 5.0 backup extends without rewriting bytes or event hashes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const fixture = JSON.parse(
+    await readFile(
+      new URL("./compat/casebook-5.0.0.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const book = validateBook(JSON.stringify(fixture));
+  const extended = append(
+    book,
+    { ...successor("original-record", "successor"), caseId: "migration-case" },
+    at,
+  );
+  assert.deepEqual(extended.events.slice(0, 3), fixture.events);
+  assert.equal(extended.events[3].previous, fixture.events[2].hash);
+  assert.equal(assess(replay(extended, 3)[0], on).status, "current");
+  assert.equal(assess(current(extended), on).status, "reopened");
+  const tampered = structuredClone(extended);
+  tampered.events[3].command.source.title = "Different successor";
+  assert.throws(() => validateBook(serializeBook(tampered)), /digest/);
+});
