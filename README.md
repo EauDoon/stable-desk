@@ -46,6 +46,13 @@ After adopting evidence in **Source review**, open **Research desk > Workspace &
 
 The public baseline is dated **November 27, 2026** (`2026-11-27.generic.3`). It adds a Regulation lane (the OCC final rule implementing the GENIUS Act, effective January 18, 2027, and MAS's stablecoin consultation) and dated releases on Tempo, Visa settlement, Mastercard and BVNK, and Circle Arc. PayPal's PYUSD page could not be reread on that date, so its source check shows as overdue in the review queue. A workspace saved on the earlier `2026-09-30.generic.2` baseline keeps that baseline, because every saved workspace carries its own copy. The desk labels it **Earlier baseline** and says what changed since; export it, then use **Reset local workspace** to start on the new one. Real product names, source titles, URLs and historical dates remain original. Sources about USDC, PYUSD or Open USD never prove STABLE acceptance. Token supply and aggregate transfers do not establish payment adoption.
 
+## Trace source dependencies
+In **Changes**, download the current profile’s source dependency report. To model an outage without touching your workspace, pass the same baseline or exported workspace to the offline tool:
+```sh
+node scripts/dependency-review.mjs data/baseline.json --on 2026-11-30 --without-publisher Circle --without-source S-G03 --days 60
+```
+The JSON inventories active single-citation claims, publisher-only coverage, uncited sources and sources per investigation. Repeat either exclusion to simulate combined outages. It traces affected claims to assumptions and decisions, separates contextual citations from active support, lists the existing review queue and previews the upcoming source-check calendar. Use `--profile ID` for another profile. Dates change the deadline calculation, not the snapshot. The model counts links, not independent corroboration; it does not re-score a claim, accept a decision, fetch sources or modify records.
+
 ## Run options
 
 The local server needs Node.js 22.13 or newer: no runtime packages beyond the bounded HTML extractor, no credentials and no paid services:

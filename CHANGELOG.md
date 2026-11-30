@@ -17,6 +17,8 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+- Added a browser and offline source dependency report, with publisher and source outage scenarios. Workspace text imports now enforce the documented limit in UTF-8 bytes.
+
 ## [4.3.0] - 2026-11-27
 
 ### Added
