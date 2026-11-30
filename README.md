@@ -36,7 +36,7 @@ Then try the main loop:
 3. **Decisions:** save a local assessment against the current evidence revisions.
 4. **Workspace & data:** export the workspace. The export is your backup and the only way to move work to another device.
 
-The current source version is 5.3.0. Release notes for every version are in the [changelog](CHANGELOG.md).
+The current source version is 5.4.0. Release notes for every version are in the [changelog](CHANGELOG.md).
 
 ## Using the desk
 
@@ -50,7 +50,7 @@ The public baseline is dated **November 27, 2026** (`2026-11-27.generic.3`). It 
 
 Open **Review casebook** from the research desk or Source review, or visit [casebook.html](casebook.html). Register the question, sources, owner and review policy. Record dated observations and compare revisions. Route contradictions to a named reviewer with a deadline. Resolving an escalation requires follow-up evidence on the same source. A second named reviewer can accept the evidence when all of the case’s conditions are met.
 
-Use the queue for overdue work and escalations. An accepted finding reopens when its evidence changes or expires. Inspect its earlier basis, hand over the case with a reason, or export a cited text brief. When a document moves, **Replace a required source** previews affected observations, decisions and open escalations. The successor needs fresh evidence and past decisions keep their exact original citations. Use **Download case package** to transfer just the current case and its evidence. The recipient can preview the incoming history, append a matching extension or inspect a fork. A reviewer can register conflicting evidence, preserve both originals, and have another reviewer adjudicate the disagreement against exact citations from each branch. Verify a package offline with `npm run case:verify -- selected-case.json`. Download the full JSON journal to recover every case in a new browser profile. [Workflow, scope ledger, trust boundaries and migration](docs/CASEBOOK.md).
+Use the queue for overdue work and escalations. An accepted finding reopens when its evidence changes or expires. Inspect its earlier basis, hand over the case with a reason, or export a cited text brief. When a document moves, **Replace a required source** previews affected observations, decisions and open escalations. The successor needs fresh evidence and past decisions keep their exact original citations. Use **Download case package** to transfer just the current case and its evidence. The recipient can preview the incoming history, append a matching extension or inspect a fork. A reviewer can register conflicting evidence, preserve both originals, and have another reviewer adjudicate the disagreement against exact citations from each branch. When new evidence calls a ruling into question, open **Reconsider this ruling**, cite the new passage and record why it matters. The original ruling stays available alongside subsequent hearings. Verify a package offline with `npm run case:verify -- selected-case.json`. Download the full JSON journal to recover every case in a new browser profile. [Workflow, scope ledger, trust boundaries and migration](docs/CASEBOOK.md).
 
 ## Trace source dependencies
 In **Changes**, download the current profile’s source dependency report. To model an outage without touching your workspace, pass the same baseline or exported workspace to the offline tool:

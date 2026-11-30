@@ -1,7 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, freezeClock, recordCspViolations } from "./fixtures.js";
 import { append, emptyBook, replay, serializeBook } from "../src/casebook.js";
-import { exportCase } from "../src/case-package.js";
+import {
+  exportCase,
+  parseCasePackage,
+  recordDispute,
+} from "../src/case-package.js";
 
 const caseId = "CASE-DISPUTE";
 const at = "2026-11-26T10:00:00.000Z";
@@ -387,4 +391,346 @@ test("portable case handoff restores a dispute and both archived sources without
   } finally {
     await receiver.close();
   }
+});
+
+function retainedRuling() {
+  const { local, peerRaw } = histories();
+  const pack = parseCasePackage(peerRaw);
+  const fork = recordDispute(
+    local,
+    pack,
+    {
+      actor: "Dispute registrar",
+      reason: "Preserve both original fixture readings.",
+      raw: peerRaw,
+    },
+    at,
+  );
+  return append(
+    fork,
+    {
+      type: "adjudicate",
+      caseId,
+      actor: "First adjudicator",
+      incomingTip: pack.journal.events.at(-1).hash,
+      outcome: "retain-local",
+      reason: "The first review retained the documented local step.",
+      localRef: 4,
+      incomingRef: 4,
+      followUp: null,
+    },
+    at,
+  );
+}
+
+async function restoreRuling(page) {
+  await page.goto("/casebook.html");
+  await choose(
+    page,
+    "Preview casebook backup",
+    serializeBook(retainedRuling()),
+  );
+  await page.getByRole("button", { name: "Confirm restore" }).click();
+  await expect(page.getByRole("status")).toHaveText("Casebook restored.");
+}
+
+async function challengeForm(page) {
+  const d = await docket(page);
+  const panel = d.locator("details[data-reconsider-entry]");
+  await panel.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  return panel;
+}
+
+async function fillChallenge(
+  page,
+  reason = "The dated successor passage requires another review.",
+) {
+  const panel = await challengeForm(page);
+  const f = panel.getByRole("form", { name: "Reconsider adjudication" });
+  const select = f.getByRole("combobox", { name: "New evidence" });
+  await expect(select.locator("option")).toHaveCount(2);
+  await select.selectOption({ index: 1 });
+  await f.getByLabel("Reason for reconsideration").fill(reason);
+  await f.getByLabel("Challenged by").fill("New evidence reader");
+  return f;
+}
+
+test("fresh successor evidence reopens a pinned ruling, an independent reviewer corrects it, and the full record travels", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(90000);
+  await restoreRuling(page);
+  await expect(await challengeForm(page)).toContainText(
+    "No eligible observation",
+  );
+  await page.getByText("Replace a required source", { exact: true }).click();
+  const replacement = page.getByRole("form", { name: "Source replacement" });
+  await replacement
+    .getByLabel("Successor title")
+    .fill("Successor fixture manual");
+  await replacement.getByLabel("Successor publisher").fill("Test editor");
+  await replacement
+    .getByLabel("Successor URL (HTTPS)")
+    .fill("https://fixture.example/successor");
+  await replacement
+    .getByLabel("Reason for replacement")
+    .fill("The fixture moved to a new official document.");
+  await replacement.getByLabel("Recorded by").fill("Scope editor");
+  await replacement
+    .getByRole("button", { name: "Save source replacement" })
+    .click();
+  await expect(replacement).toBeHidden();
+  await capture(page, "A superseded successor capture.");
+  await capture(
+    page,
+    "Fresh successor evidence challenges the original fixture step.",
+  );
+  const f = await fillChallenge(page);
+  await expect(f.locator("[data-contested-observation]")).toContainText(
+    "Fresh successor evidence",
+  );
+  await expect(f).not.toContainText("A superseded successor capture");
+  const target = await f.locator('[name="rulingHash"]').inputValue();
+  const latest = Number(await f.getByLabel("New evidence").inputValue());
+  await f.getByRole("button", { name: "Reopen dispute" }).click();
+  await expect(
+    page.getByRole("region", { name: "Evidence disputes" }),
+  ).toContainText("Reopened");
+  await page.reload();
+  let d = await docket(page);
+  const history = d.getByRole("region", { name: "Reconsideration history" });
+  await expect(history).toContainText(target);
+  await expect(history).toContainText(
+    "The first review retained the documented local step.",
+  );
+  await expect(history).toContainText("New evidence reader");
+  await history
+    .getByText("Inspect earlier ruling citations", { exact: true })
+    .click();
+  await expect(history.locator("[data-resolution-citations]")).toContainText(
+    "Peer divergent passage identifies stage β",
+  );
+  await history
+    .getByText("Inspect reopening evidence #" + latest, { exact: true })
+    .click();
+  await expect(history.locator("[data-challenge-evidence]")).toContainText(
+    "Fresh successor evidence",
+  );
+  const oldSeq = await page
+    .getByLabel("View at event")
+    .getByRole("option", { name: /adjudicate · First adjudicator/ })
+    .getAttribute("value");
+  const challengeSeq = await page
+    .getByLabel("View at event")
+    .getByRole("option", { name: /reconsider · New evidence reader/ })
+    .getAttribute("value");
+  await page.getByLabel("View at event").selectOption(oldSeq);
+  d = await docket(page);
+  await expect(d).toContainText("First adjudicator");
+  await expect(
+    d.getByRole("region", { name: "Reconsideration history" }),
+  ).toHaveCount(0);
+  await expect(
+    d.getByText("Reconsider this ruling", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("View at event").selectOption(challengeSeq);
+  d = await docket(page);
+  await expect(d).toContainText("Open at this historical revision");
+  await expect(d.getByRole("form")).toHaveCount(0);
+  await page.getByLabel("View at event").selectOption("");
+  d = await docket(page);
+  let adjudicate = d.getByRole("form", { name: "Adjudicate dispute" });
+  await adjudicate.getByLabel("Disposition").selectOption("reassessed");
+  await expect(
+    adjudicate.getByLabel("Follow-up case event").locator("option"),
+  ).toHaveCount(1);
+  await capture(page, "An earlier post-reopening observation is superseded.");
+  await capture(
+    page,
+    "New observation after reopening verifies the corrected fixture step.",
+  );
+  d = await docket(page);
+  adjudicate = d.getByRole("form", { name: "Adjudicate dispute" });
+  await adjudicate.getByLabel("Local cited event").selectOption("4");
+  await adjudicate.getByLabel("Incoming cited event").selectOption("4");
+  await adjudicate.getByLabel("Disposition").selectOption("reassessed");
+  await expect(
+    adjudicate.getByLabel("Follow-up case event").locator("option"),
+  ).toHaveCount(2);
+  await adjudicate
+    .getByLabel("Follow-up case event")
+    .selectOption({ index: 1 });
+  await adjudicate
+    .getByLabel("Adjudication rationale")
+    .fill("The fresh, post-reopening passage resolves the challenged step.");
+  for (const actor of [
+    "Dispute registrar",
+    "New evidence reader",
+    "First adjudicator",
+  ]) {
+    await adjudicate.getByLabel("Reviewed by").fill(actor);
+    await adjudicate
+      .getByRole("button", { name: "Record adjudication" })
+      .click();
+    await expect(page.getByRole("alert")).not.toBeEmpty();
+  }
+  await adjudicate.getByLabel("Reviewed by").fill("Separate adjudicator");
+  await adjudicate.getByRole("button", { name: "Record adjudication" }).click();
+  await expect(
+    page.getByRole("region", { name: "Evidence disputes" }),
+  ).toContainText("Adjudicated");
+  const outgoing = await download(page, "Download case package");
+  const normalized = JSON.parse(outgoing).journal;
+  const [item] = replay(normalized);
+  const challenge = item.disputes[0].reconsiderations[0];
+  expect(challenge.prior.caseHash).toBe(target);
+  expect(challenge.evidenceHash).toBe(normalized.events[latest - 1].hash);
+  const receiver = await browser.newContext({
+    ...info.project.use,
+    baseURL: new URL(page.url()).origin,
+  });
+  try {
+    await freezeClock(receiver);
+    const csp = await recordCspViolations(receiver);
+    const dest = await receiver.newPage();
+    await dest.goto("/casebook.html");
+    const local = append(
+      emptyBook(),
+      { ...open, caseId: "RECEIVING-CASE", title: "Separate receiving case" },
+      at,
+    );
+    await choose(dest, "Preview casebook backup", serializeBook(local));
+    await dest.getByRole("button", { name: "Confirm restore" }).click();
+    await expect(dest.getByRole("status")).toHaveText("Casebook restored.");
+    await choose(dest, "Preview case package", outgoing);
+    await dest.getByRole("button", { name: "Confirm case import" }).click();
+    await expect(dest.getByRole("status")).toHaveText(
+      "Case imported into this browser.",
+    );
+    const receivedJournal = JSON.parse(
+      await download(dest, "Download casebook backup"),
+    );
+    const receipt = receivedJournal.events.find((e) =>
+      e.command.excerpt?.startsWith("Fresh successor evidence"),
+    );
+    expect(receipt.hash).not.toBe(challenge.evidenceHash);
+    const destDocket = await docket(dest);
+    await expect(destDocket).toContainText("Separate adjudicator");
+    const trail = destDocket.getByRole("region", {
+      name: "Reconsideration history",
+    });
+    await trail
+      .getByText("Inspect reopening evidence #" + latest, { exact: true })
+      .click();
+    await expect(trail.locator("[data-challenge-evidence]")).toContainText(
+      challenge.evidenceHash,
+    );
+    await expect(trail.locator("[data-challenge-evidence]")).not.toContainText(
+      receipt.hash,
+    );
+    await expect(trail).toContainText(challenge.prior.caseHash);
+    expect(csp).toEqual([]);
+  } finally {
+    await receiver.close();
+  }
+});
+
+test("stale challenge drafts cannot override later evidence and an expired observation cannot reopen the ruling", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60000);
+  await restoreRuling(page);
+  await capture(page, "The draft's originally selected observation.");
+  const f = await fillChallenge(
+    page,
+    "Pending draft cites a specific observation.",
+  );
+  const before = await f.getByLabel("New evidence").inputValue();
+  const other = await context.newPage();
+  await other.goto("/casebook.html");
+  await capture(other, "Later evidence supersedes the pending draft.");
+  await expect(page.locator("#cb-external")).toBeVisible();
+  await f.getByRole("button", { name: "Reopen dispute" }).click();
+  await expect(page.getByRole("alert")).toContainText("changed");
+  await expect(f.getByLabel("Reason for reconsideration")).toHaveValue(
+    "Pending draft cites a specific observation.",
+  );
+  await page
+    .getByRole("button", { name: "Load latest saved casebook" })
+    .click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Loaded the latest saved journal.",
+  );
+  const current = await fillChallenge(page);
+  expect(await current.getByLabel("New evidence").inputValue()).not.toBe(
+    before,
+  );
+  await expect(current.locator("[data-contested-observation]")).toContainText(
+    "Later evidence supersedes",
+  );
+  await page.clock.setFixedTime(new Date("2027-01-05T00:05:00Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    current.getByLabel("New evidence").locator("option"),
+  ).toHaveCount(1);
+  await expect(current.getByLabel("Reason for reconsideration")).toHaveValue(
+    "The dated successor passage requires another review.",
+  );
+  await expect(
+    page.getByRole("region", { name: "Evidence disputes" }),
+  ).toContainText("Adjudicated");
+});
+
+test("an old reconsideration form cannot reopen the replacement ruling", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60000);
+  await restoreRuling(page);
+  await capture(page, "A fresh observation for the first ruling only.");
+  const stale = await fillChallenge(page);
+  const firstHash = await stale.locator('[name="rulingHash"]').inputValue();
+  const second = await context.newPage();
+  await second.goto("/casebook.html");
+  const firstChallenge = await fillChallenge(second);
+  await firstChallenge.getByRole("button", { name: "Reopen dispute" }).click();
+  await expect(
+    second.getByRole("region", { name: "Evidence disputes" }),
+  ).toContainText("Reopened");
+  const ruling = (await docket(second)).getByRole("form", {
+    name: "Adjudicate dispute",
+  });
+  await ruling.getByLabel("Local cited event").selectOption("4");
+  await ruling.getByLabel("Incoming cited event").selectOption("4");
+  await ruling.getByLabel("Disposition").selectOption("retain-local");
+  await ruling
+    .getByLabel("Adjudication rationale")
+    .fill(
+      "A different reviewer retained the local reading after reconsideration.",
+    );
+  await ruling.getByLabel("Reviewed by").fill("Replacement adjudicator");
+  await ruling.getByRole("button", { name: "Record adjudication" }).click();
+  await expect(
+    second.getByRole("region", { name: "Evidence disputes" }),
+  ).toContainText("Adjudicated");
+  await stale.getByRole("button", { name: "Reopen dispute" }).click();
+  await expect(page.getByRole("alert")).toContainText("changed");
+  await expect(stale.locator('[name="rulingHash"]')).toHaveValue(firstHash);
+  await page
+    .getByRole("button", { name: "Load latest saved casebook" })
+    .click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Loaded the latest saved journal.",
+  );
+  await expect(await challengeForm(page)).toContainText(
+    "No eligible observation",
+  );
+  const received = JSON.parse(await download(page, "Download case package"));
+  const d = replay(received.journal)[0].disputes[0];
+  expect(d.reconsiderations).toHaveLength(1);
+  expect(d.resolution.actor).toBe("Replacement adjudicator");
+  expect(d.resolution.caseHash).not.toBe(firstHash);
 });

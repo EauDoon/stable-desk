@@ -1,7 +1,7 @@
 // A portable, offline journal for human source-review cases. Digests detect
 // accidental edits. They do not authenticate the reviewers named on this device.
 import { sha256 } from "./sha256.js";
-import { openDispute, closeDispute } from "./dispute.js";
+import { openDispute, closeDispute, reconsiderDispute } from "./dispute.js";
 
 const FORMAT = "stable-desk-casebook/1";
 const RECEIPT_FORMAT = "stable-desk-casebook/2";
@@ -180,6 +180,7 @@ const schema = {
   reschedule: ["owner", "due", "reason"],
   replace: ["sourceId", "source", "reason"],
   dispute: ["reason", "common", "localTip", "incomingTip", "incomingRaw"],
+  reconsider: ["reason", "incomingTip", "rulingHash", "evidenceRef"],
   adjudicate: [
     "reason",
     "incomingTip",
@@ -348,7 +349,7 @@ function apply(cases, event, history, budget, depth, scopes) {
     }
     item.sources = nextScope;
     item.replacements.push({ ...record, previousSource, transferredIssues });
-  } else if (c.type === "dispute" || c.type === "adjudicate") {
+  } else if (["dispute", "adjudicate", "reconsider"].includes(c.type)) {
     const scoped = scopedPrefix(history, item.id, seq - 1, scopes);
     charge(budget, scoped.events.length);
     if (c.type === "dispute") {
@@ -360,7 +361,12 @@ function apply(cases, event, history, budget, depth, scopes) {
           project(incoming, incoming.events.length, budget, depth + 1),
         MAX_BYTES,
       );
-    } else closeDispute(item, record, scoped, person);
+    } else {
+      const signed = signNext(scoped.events, { at, command: c });
+      if (c.type === "reconsider")
+        reconsiderDispute(item, record, scoped, signed);
+      else closeDispute(item, record, scoped, person, signed);
+    }
   } else if (c.type === "reschedule") {
     label(c.owner, "case owner", 80);
     requireThat(
@@ -479,13 +485,16 @@ export function validateBook(raw) {
   replay(book, book?.events?.length);
   return book;
 }
-function writeEvent(events, body) {
+function signNext(events, body) {
   const event = {
     seq: events.length + 1,
     previous: events.at(-1)?.hash ?? ROOT,
     ...body,
   };
-  const signed = { ...event, hash: sha256(canonical(event)) };
+  return { ...event, hash: sha256(canonical(event)) };
+}
+function writeEvent(events, body) {
+  const signed = signNext(events, body);
   events.push(signed);
   return signed;
 }
@@ -681,6 +690,24 @@ export function brief(book, caseId, on = today()) {
         `#${dispute.seq} · ${dispute.actor} · ${dispute.at} · ${dispute.reason}`,
         `Common case events: ${dispute.common} · local tip ${dispute.localTip} · peer tip ${dispute.incomingTip}`,
       );
+      for (const challenge of dispute.reconsiderations) {
+        const r = challenge.prior;
+        const evidence = scoped.events[challenge.evidenceRef - 1];
+        lines.push(
+          `Prior ruling #${r.caseRef} · ${r.caseHash} · ${r.outcome} · ${r.actor} · ${r.at}: ${r.reason}`,
+          `Original citations: local #${r.localRef} ${r.localHash}, incoming #${r.incomingRef} ${r.incomingHash}`,
+          `Local: ${JSON.stringify(dispute.localJournal.events[r.localRef - 1].command)}`,
+          `Incoming: ${JSON.stringify(dispute.incomingJournal.events[r.incomingRef - 1].command)}`,
+        );
+        if (r.followUpHash)
+          lines.push(
+            `Prior follow-up #${r.followUp} · ${r.followUpHash}: ${scoped.events[r.followUp - 1].command.excerpt}`,
+          );
+        lines.push(
+          `Reconsidered at #${challenge.caseRef} · ${challenge.caseHash} · ${challenge.at} · ${challenge.actor}: ${challenge.reason}`,
+          `New evidence #${challenge.evidenceRef} · ${challenge.evidenceHash} · ${evidence.command.sourceId} · observed ${evidence.command.observed} · ${evidence.command.locator}: ${evidence.command.excerpt}`,
+        );
+      }
       const resolution = dispute.resolution;
       if (!resolution) {
         lines.push("Open dispute");
