@@ -101,3 +101,19 @@ Version 5.2.0 reads prior full backups. A full journal upgrades from `stable-des
 
 
 Version 5.3.0 reads existing journals and packages. Once a dispute is registered, use 5.3.0 or later for the resulting archive. The peer file is stored in full inside the case and travels with future exports. Its contents count against the existing two-MiB journal limit. Verification allows four nested peer archives and 25,000 event visits, including reconstructed local prefixes and archived branches. An over-limit save fails atomically. Duplicate JSON member names are rejected to prevent hidden values from entering the retained file. The archive preserves provenance and reviewer attribution as entered locally; the file digests do not authenticate people or publishers.
+
+## Reconsider an adjudicated dispute
+
+A new annex may change the meaning of a passage after two reviewers have already settled a disagreement. Record its date, locator and excerpt on the active source or its replacement. Under **Evidence disputes**, inspect the ruling and choose **Reconsider this ruling**. Select the new observation and explain how it changes the earlier reading. The open hearing blocks a new acceptance and preserves the prior ruling, its citations, both original branches and the earlier decision history.
+
+The observation must be the latest capture on an active source identified by the earlier ruling. Its event must follow the ruling, its observation day must be on or after the ruling day, and its age must be within the case evidence window. When both branch citations concern the case as a whole, any active case source may substantiate reconsideration. The reviewer records why that source bears on the ruling. Fresh evidence can support, contradict or leave the question unclear.
+
+A reviewer other than the dispute registrar, challenger and author of the challenged ruling must cite both branches and explain the new ruling. Reassessment also requires a later capture on the source under reconsideration, recorded after the hearing reopened. Retaining the local reading preserves the human explanation. A resolved hearing still requires a fresh case decision. Later hearings target the digest of the then-current ruling. Reviewer names and device dates remain locally asserted.
+
+### Acceptance and reproduction
+
+The unchanged 5.3 client produced [this nine-event ruled case](../tests/compat/5.3-ruled-case.json), SHA-256 `6f50948fcb9aaf0f8066d8f3479b4a7e831a33daa2c78c4f316ec92b4b056757`. It contains the original disputed peer package, a retained-local ruling at #7, fresh acceptance at #8 and a later contradictory annex at #9. The annex already reopens the *case decision* in 5.3. The *dispute ruling* remains adjudicated, and another delivery of the same peer branch cannot start a hearing.
+
+The acceptance test is whether a reviewer can challenge #7 using #9, recover the exact old ruling and original files, see both historical states, and hand the outcome to another browser without changing the cited digests. A superseded ruling, retired source, unrelated observation or old evidence from a previous hearing must fail before the journal changes.
+
+Run `node --test tests/case-reconsideration.test.mjs` for the dated fixture, two successive hearings, replacement lineage and interleaved case transfer. Run `npm run test:browser -- tests/case-dispute.spec.js` for the interactive path. Existing packages and backups open directly. A journal with a reconsideration requires a 5.4-or-later reader. Scoped packages and the existing 2 MiB workspace limit continue to apply.

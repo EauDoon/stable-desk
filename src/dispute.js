@@ -81,6 +81,7 @@ export function openDispute(item, record, local, validateIncoming, maxBytes) {
     localJournal: local,
     incomingJournal: incoming,
     resolution: null,
+    reconsiderations: [],
   });
 }
 
@@ -91,8 +92,20 @@ function cite(journal, ref, common) {
 }
 // Replacements on separate branches may assign different successor IDs to
 // the same registered document. Trace each citation in its own original branch.
-function sourceOrigin(journal, ref) {
-  let sourceId = journal.events[ref - 1]?.command.sourceId;
+function sourceOrigin(journal, ref, includeClosure = false) {
+  const cited = journal.events[ref - 1]?.command;
+  let sourceId = cited?.sourceId;
+  // A closure references its escalation by ID. The opening identifies the
+  // original document even when the issue followed a subsequent replacement.
+  if (includeClosure && cited?.type === "resolve") {
+    const opening = journal.events
+      .slice(0, ref)
+      .findLast(
+        (e) =>
+          e.command.type === "escalate" && e.command.issueId === cited.issueId,
+      );
+    if (opening) return sourceOrigin(journal, opening.seq);
+  }
   if (!sourceId) return null;
   for (let i = ref - 1; i >= 0; i--) {
     const c = journal.events[i].command;
@@ -100,7 +113,88 @@ function sourceOrigin(journal, ref) {
   }
   return sourceId;
 }
-export function closeDispute(item, record, current, person) {
+function citedOrigins(d, ruling, includeClosure = true) {
+  return new Set(
+    [
+      sourceOrigin(d.localJournal, ruling.localRef, includeClosure),
+      sourceOrigin(d.incomingJournal, ruling.incomingRef, includeClosure),
+    ].filter(Boolean),
+  );
+}
+
+// Inputs are the normalized case-local chain. This keeps both rulings and
+// evidence stable when the same case arrives in another workspace.
+export function reconsiderationEvidence(
+  item,
+  d,
+  events,
+  on = new Date().toISOString().slice(0, 10),
+) {
+  const ruling = d.resolution;
+  if (!ruling) return [];
+  const subjects = citedOrigins(d, ruling);
+  const lastHearing = d.reconsiderations.at(-1);
+  if (!subjects.size && lastHearing)
+    subjects.add(sourceOrigin({ events }, lastHearing.evidenceRef));
+  return currentCaptures(item, events, ruling, subjects, on);
+}
+
+export function hearingFollowUps(
+  item,
+  d,
+  events,
+  on = new Date().toISOString().slice(0, 10),
+) {
+  const hearing = d.reconsiderations.at(-1);
+  if (!hearing) return [];
+  const subjects = new Set([sourceOrigin({ events }, hearing.evidenceRef)]);
+  return currentCaptures(item, events, hearing, subjects, on);
+}
+
+function currentCaptures(item, events, since, subjects, on) {
+  const active = new Set(item.sources.map((s) => s.id));
+  const latest = new Map();
+  for (const e of events) {
+    if (e.command.type === "capture" && active.has(e.command.sourceId))
+      latest.set(e.command.sourceId, e);
+  }
+  return [...latest.values()].filter((e) => {
+    const day = e.command.observed;
+    return (
+      e.seq > since.caseRef &&
+      day >= since.at.slice(0, 10) &&
+      day <= on &&
+      Date.parse(on) - Date.parse(day) <= item.maxAge * 86400000 &&
+      (!subjects.size || subjects.has(sourceOrigin({ events }, e.seq)))
+    );
+  });
+}
+
+export function reconsiderDispute(item, record, current, signed) {
+  const d = item.disputes.find((d) => d.incomingTip === record.incomingTip);
+  if (!d?.resolution || d.resolution.caseHash !== record.rulingHash)
+    throw Error("Choose the currently adjudicated ruling for this dispute.");
+  const evidence = reconsiderationEvidence(
+    item,
+    d,
+    current.events,
+    record.at.slice(0, 10),
+  ).find((e) => e.seq === record.evidenceRef);
+  if (!evidence)
+    throw Error(
+      "Cite the latest fresh capture on an active contested source, observed and recorded since this ruling.",
+    );
+  d.reconsiderations.push({
+    ...record,
+    prior: d.resolution,
+    caseRef: signed.seq,
+    caseHash: signed.hash,
+    evidenceHash: evidence.hash,
+  });
+  d.resolution = null;
+}
+
+export function closeDispute(item, record, current, person, signed) {
   const dispute = item.disputes.find(
     (d) => d.incomingTip === record.incomingTip,
   );
@@ -108,12 +202,31 @@ export function closeDispute(item, record, current, person) {
     throw Error("No open dispute with that peer tip.");
   if (person(record.actor) === person(dispute.actor))
     throw Error("A different named reviewer must adjudicate this dispute.");
+  const challenge = dispute.reconsiderations.at(-1);
+  if (
+    challenge &&
+    [challenge.actor, challenge.prior.actor]
+      .map(person)
+      .includes(person(record.actor))
+  )
+    throw Error(
+      "A different reviewer from the challenger and the challenged adjudicator must rule.",
+    );
   const local = cite(dispute.localJournal, record.localRef, dispute.common);
   const incoming = cite(
     dispute.incomingJournal,
     record.incomingRef,
     dispute.common,
   );
+  if (challenge) {
+    const origins = citedOrigins(dispute, record);
+    const subject = sourceOrigin(current, challenge.evidenceRef);
+    if (
+      (origins.size && !origins.has(subject)) ||
+      (!origins.size && citedOrigins(dispute, challenge.prior).size)
+    )
+      throw Error("Address the challenged source lineage in the new ruling.");
+  }
   let followUpHash = null;
   if (record.outcome === "retain-local") {
     if (record.followUp !== null)
@@ -123,20 +236,31 @@ export function closeDispute(item, record, current, person) {
     const capture = Number.isInteger(ref) && current.events[ref - 1];
     if (
       !capture ||
-      ref <= dispute.localJournal.events.length + 1 ||
+      ref <= (challenge?.caseRef ?? dispute.localJournal.events.length + 1) ||
       capture.command.type !== "capture" ||
-      capture.command.observed < dispute.at.slice(0, 10) ||
+      capture.command.observed < (challenge?.at ?? dispute.at).slice(0, 10) ||
       !item.sources.some((s) => s.id === capture.command.sourceId)
     )
       throw Error(
         "Cite an active-source capture observed and recorded after the dispute was opened.",
       );
-    const subjects = new Set(
-      [
-        sourceOrigin(dispute.localJournal, record.localRef),
-        sourceOrigin(dispute.incomingJournal, record.incomingRef),
-      ].filter(Boolean),
-    );
+    // Preserve the rules accepted by pre-reconsideration readers.
+    const subjects = citedOrigins(dispute, record, Boolean(challenge));
+    if (challenge) {
+      const challengedSource = sourceOrigin(current, challenge.evidenceRef);
+      if (
+        !hearingFollowUps(
+          item,
+          dispute,
+          current.events,
+          record.at.slice(0, 10),
+        ).some((e) => e.seq === ref)
+      )
+        throw Error(
+          "Cite the latest fresh follow-up on the source under reconsideration.",
+        );
+      if (!subjects.size) subjects.add(challengedSource);
+    }
     if (subjects.size !== 1 || !subjects.has(sourceOrigin(current, ref)))
       throw Error(
         "Reassessment requires a follow-up on the source lineage identified by the branch citations. Cite at least one source-bearing event and one contested source.",
@@ -148,5 +272,7 @@ export function closeDispute(item, record, current, person) {
     localHash: local.hash,
     incomingHash: incoming.hash,
     followUpHash,
+    caseRef: signed.seq,
+    caseHash: signed.hash,
   };
 }
