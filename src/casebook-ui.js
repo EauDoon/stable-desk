@@ -2,13 +2,25 @@ import {
   assess,
   brief,
   changes,
+  eventTime,
   MAX_BYTES,
   queue,
   replay,
   serializeBook,
   validateBook,
 } from "./casebook.js";
-import { readBook, restoreBook, saveCommand } from "./casebook-store.js";
+import {
+  exportCase,
+  MAX_PACKAGE_BYTES,
+  parseCasePackage,
+  previewCase,
+} from "./case-package.js";
+import {
+  importCase,
+  readBook,
+  restoreBook,
+  saveCommand,
+} from "./casebook-store.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -330,7 +342,7 @@ function casePanel(current) {
   displayedCase = item;
   const assessment = assess(
     item,
-    historical ? book.events[through - 1].at.slice(0, 10) : dateNow(),
+    historical ? eventTime(book.events[through - 1]).slice(0, 10) : dateNow(),
   );
   const historySelect = `<label>View at event<select data-history>${option("", "Current record", !historical)}
     ${[...history]
@@ -355,15 +367,10 @@ function casePanel(current) {
       ${i.currentSourceId && i.currentSourceId !== i.sourceId ? `<p>Follow-up source · ${sourceReference(sourcesById.get(i.currentSourceId))}</p>` : ""}
       ${i.resolution ? `<p>${esc(i.resolution.actor)} · ${esc(i.resolution.reason)} · evidence #${esc(i.resolution.evidenceSeq)}</p>` : ""}`,
   );
-  const assignments = history
-    .filter(
-      (e) =>
-        e.command.type === "reschedule" && (!historical || e.seq <= through),
-    )
-    .map(
-      ({ command, at }) =>
-        `<strong>${esc(command.owner)} · due ${esc(command.due)}</strong><p>${esc(command.reason)}</p><p class="cb-meta">${esc(command.actor)} · ${esc(at)}</p>`,
-    );
+  const assignments = item.assignments.map(
+    (assignment) =>
+      `<strong>${esc(assignment.owner)} · due ${esc(assignment.due)}</strong><p>${esc(assignment.reason)}</p><p class="cb-meta">${esc(assignment.actor)} · ${esc(assignment.at)}</p>`,
+  );
   const decisions = item.decisions.map(
     (d) =>
       `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(d.at)} · event ${esc(d.seq)}</p>
@@ -372,13 +379,68 @@ function casePanel(current) {
   );
   return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
     <p>${esc(item.question)}</p><p class="cb-meta">Owner ${esc(item.owner)} · due ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
-    <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button>'}</div>
-    ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}. Return to Current record to continue reviewing.</p>` : ""}
+    <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button> <button class="button" data-action="case-export">Download case package</button>'}</div>
+    ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(eventTime(book.events[through - 1]))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(book.events[through - 1].at) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
     <div data-summary>${decisionSummary(item, assessment)}</div><h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
     ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
     ${historical ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
+}
+
+const packageOutcomes = {
+  new: "Add a new case",
+  extend: "Extend matching case history",
+  same: "This case is already up to date",
+  older: "This package is older than the local case",
+  fork: "Case histories diverge",
+};
+
+function forkDetails(result, pack) {
+  const index = result.common;
+  const local = book.events.filter(
+    (event) => event.command.caseId === result.caseId,
+  )[index];
+  const incoming = pack.journal.events[index];
+  const entry = (
+    label,
+    event,
+    summary,
+  ) => `<p><strong>${label}</strong> · ${esc(summary.type)} · ${esc(summary.actor)} · ${esc(summary.at)}</p>
+    <pre class="cb-snapshot">${esc(JSON.stringify(event.command, null, 2))}</pre>`;
+  const fields = result.differences.map(
+    (diff) =>
+      `<strong>${esc(diff.field)}</strong><p class="cb-snapshot">Local · ${esc(diff.local)}</p><p class="cb-snapshot">Incoming · ${esc(diff.incoming)}</p>`,
+  );
+  return `<p>First differing case event #${index + 1}</p>${list(fields, "The event records differ.")}
+    ${section("Inspect conflicting records", entry("Local", local, result.localNext) + entry("Incoming", incoming, result.incomingNext))}`;
+}
+
+function caseImport() {
+  let detail = "";
+  if (preview?.kind === "case") {
+    const { result, pack } = preview;
+    const canImport =
+      !result.problem &&
+      (result.status === "new" || result.status === "extend");
+    detail = `<section class="cb-block" aria-label="Case package preview"><h3>${esc(packageOutcomes[result.status])}</h3>
+      <p><strong>${esc(result.title)}</strong> · ${esc(result.caseId)}</p>
+      <p>Local events · ${esc(result.localCount)}. Incoming events · ${esc(result.incomingCount)}. Shared events · ${esc(result.common)}.</p>
+      <p>Decisions · ${esc(result.decisions)}. Source replacements · ${esc(result.replacements)}. Open escalations · ${esc(result.openEscalations)}.</p>
+      <p class="cb-meta">Package digest · ${esc(result.tip)}</p>
+      ${result.problem ? `<p><strong>Import unavailable</strong> · ${esc(result.problem)}</p>` : ""}
+      ${result.status === "fork" ? forkDetails(result, pack) : ""}
+      ${
+        canImport
+          ? `<p>Confirm to add ${counted(result.additions, "event")} to this case.</p>
+        <button class="button primary" data-action="case-import">Confirm case import</button>`
+          : "<p>Your saved journal is unchanged.</p>"
+      }
+      <button class="button" data-action="cancel">Dismiss preview</button></section>`;
+  }
+  return `<section class="cb-card"><h2>Receive a case</h2>
+    <p class="cb-help">Inspect a single-case package from another browser. Matching case histories can be extended while other cases stay in place.</p>
+    <label>Preview case package<input type="file" accept=".json,application/json" data-case-file></label>${detail}</section>`;
 }
 
 function backup() {
@@ -387,7 +449,7 @@ function backup() {
       <label>Preview casebook backup<input type="file" accept=".json,application/json" data-file></label>
       <button class="button" id="cb-reload" data-action="reload">Load latest saved casebook</button></div>
     ${
-      preview
+      preview?.kind === "backup"
         ? `<div class="cb-block"><strong>Restore preview</strong><p>${preview.book.events.length} events · ${replay(preview.book).length} cases. Current journal has ${book.events.length} events.</p><p class="cb-meta">Last backup event · ${esc(preview.book.events.at(-1)?.at ?? "Empty journal")}</p>
       ${list(
         replay(preview.book).map(
@@ -412,6 +474,7 @@ function render(focus = false) {
   app.innerHTML =
     intake() +
     `<div class="cb-grid">${portfolio(cases)}<div>${casePanel(current)}</div></div>` +
+    caseImport() +
     backup();
   if (focus) app.querySelector("[data-case-heading]")?.focus();
 }
@@ -615,6 +678,24 @@ app.addEventListener("click", (event) => {
         "stable-desk-casebook.json",
         "application/json",
       );
+    if (action === "case-export") {
+      const pack = exportCase(book, caseId);
+      download(JSON.stringify(pack), caseId + "-case.json", "application/json");
+    }
+    if (action === "case-import" && preview?.kind === "case") {
+      if (
+        preview.result.problem ||
+        !["new", "extend"].includes(preview.result.status)
+      )
+        return;
+      book = await importCase(preview.expected, preview.pack);
+      caseId = preview.result.caseId;
+      through = null;
+      preview = null;
+      notifySaved();
+      render();
+      status.textContent = "Case imported into this browser.";
+    }
     if (action === "brief")
       download(brief(book, caseId), caseId + "-handover.txt", "text/plain");
     if (action === "reload") {
@@ -629,7 +710,7 @@ app.addEventListener("click", (event) => {
       preview = null;
       render();
     }
-    if (action === "restore" && preview) {
+    if (action === "restore" && preview?.kind === "backup") {
       book = await restoreBook(preview.expected, preview.book);
       notifySaved();
       preview = null;
@@ -655,7 +736,8 @@ app.addEventListener("change", (event) => {
       replacementImpact(item, event.target.value);
     return;
   }
-  if (!event.target.matches("[data-file]")) return;
+  const packageFile = event.target.matches("[data-case-file]");
+  if (!packageFile && !event.target.matches("[data-file]")) return;
   const file = event.target.files[0];
   if (!file) return;
   act(async () => {
@@ -663,12 +745,29 @@ app.addEventListener("change", (event) => {
     preview = null;
     // Any previously previewed backup must become unavailable even if this file fails.
     render();
-    if (file.size > MAX_BYTES)
-      throw Error("Backup exceeds the casebook size limit.");
-    preview = { expected, book: validateBook(await file.text()) };
+    if (file.size > (packageFile ? MAX_PACKAGE_BYTES : MAX_BYTES))
+      throw Error(
+        packageFile
+          ? "File exceeds the case package size limit."
+          : "Backup exceeds the casebook size limit.",
+      );
+    const raw = await file.text();
+    if (packageFile) {
+      const pack = parseCasePackage(raw);
+      preview = {
+        kind: "case",
+        expected,
+        pack,
+        result: previewCase(expected, pack),
+      };
+      status.textContent =
+        "Case package validated. Inspect its history before importing.";
+    } else {
+      preview = { kind: "backup", expected, book: validateBook(raw) };
+      status.textContent =
+        "Backup validated. Inspect the preview before restoring.";
+    }
     render();
-    status.textContent =
-      "Backup validated. Inspect the preview before restoring.";
   });
 });
 

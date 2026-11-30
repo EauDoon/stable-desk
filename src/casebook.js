@@ -3,6 +3,7 @@
 import { sha256 } from "./sha256.js";
 
 const FORMAT = "stable-desk-casebook/1";
+const RECEIPT_FORMAT = "stable-desk-casebook/2";
 export const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 1500;
 const ROOT = "0".repeat(64);
@@ -177,8 +178,12 @@ const schema = {
   replace: ["sourceId", "source", "reason"],
 };
 
+// The local event timestamp orders this browser's journal. A portable receipt
+// also carries the source review time used for decisions and historical views.
+export const eventTime = (event) => event.recordedAt ?? event.at;
 function apply(cases, event) {
-  const { command: c, seq, at } = event;
+  const { command: c, seq } = event;
+  const at = eventTime(event);
   const when = at.slice(0, 10);
   requireThat(
     c && Object.hasOwn(schema, c.type),
@@ -192,6 +197,13 @@ function apply(cases, event) {
   id(c.caseId, "case");
   label(c.actor, "reviewer", 80);
   const item = cases.get(c.caseId);
+  if (item) {
+    requireThat(
+      at >= item.lastEventAt,
+      "Case event time precedes its previous review.",
+    );
+    item.lastEventAt = at;
+  }
   const record = { ...c, seq, at };
   if (c.type === "open") {
     requireThat(
@@ -228,6 +240,7 @@ function apply(cases, event) {
       assignments: [],
       replacements: [],
       lastBasis: seq,
+      lastEventAt: at,
     });
     return;
   }
@@ -369,7 +382,7 @@ function apply(cases, event) {
 function project(book, through) {
   fields(book, ["format", "events"]);
   requireThat(
-    book.format === FORMAT &&
+    [FORMAT, RECEIPT_FORMAT].includes(book.format) &&
       Array.isArray(book.events) &&
       book.events.length <= MAX_EVENTS,
     "Unsupported or oversized casebook.",
@@ -385,23 +398,32 @@ function project(book, through) {
     lastAt = "";
   for (let i = 0; i < through; i++) {
     const e = book.events[i];
-    fields(e, ["seq", "at", "previous", "command", "hash"]);
+    const hasReceipt =
+      book.format === RECEIPT_FORMAT && e && Object.hasOwn(e, "recordedAt");
+    fields(e, [
+      "seq",
+      "at",
+      "previous",
+      "command",
+      "hash",
+      ...(hasReceipt ? ["recordedAt"] : []),
+    ]);
+    if (hasReceipt) {
+      instant(e.recordedAt);
+      requireThat(
+        e.recordedAt <= e.at,
+        "The source review time is after its receipt.",
+      );
+    }
     instant(e.at);
     requireThat(
       e.seq === i + 1 && e.at >= lastAt && e.previous === previous,
       "Casebook event sequence is broken.",
     );
     apply(cases, e);
-    const digest = sha256(
-      canonical({
-        seq: e.seq,
-        at: e.at,
-        previous: e.previous,
-        command: e.command,
-      }),
-    );
-    requireThat(e.hash === digest, "Casebook digest mismatch.");
-    previous = digest;
+    const { hash, ...body } = e;
+    requireThat(hash === sha256(canonical(body)), "Casebook digest mismatch.");
+    previous = hash;
     lastAt = e.at;
   }
   return cases;
@@ -418,31 +440,76 @@ export function validateBook(raw) {
   replay(book, book?.events?.length);
   return book;
 }
-export function append(book, command, at = new Date().toISOString()) {
+function writeEvent(events, body) {
+  const event = {
+    seq: events.length + 1,
+    previous: events.at(-1)?.hash ?? ROOT,
+    ...body,
+  };
+  const signed = { ...event, hash: sha256(canonical(event)) };
+  events.push(signed);
+  return signed;
+}
+
+// Portable event numbers and hashes depend only on the selected case. None
+// of the source journal's positions, receipt times or sibling tips carry over.
+export function caseJournal(book, caseId) {
+  project(book, book.events.length);
+  const scoped = emptyBook();
+  for (const entry of book.events) {
+    if (entry.command.caseId === caseId)
+      writeEvent(scoped.events, {
+        at: eventTime(entry),
+        command: structuredClone(entry.command),
+      });
+  }
+  return scoped;
+}
+
+function appendBatch(book, records, receivedAt) {
   const cases = project(book, book.events.length);
-  requireThat(book.events.length < MAX_EVENTS, "Casebook event limit reached.");
-  instant(at);
+  requireThat(
+    book.events.length + records.length <= MAX_EVENTS,
+    "Casebook event limit reached.",
+  );
+  instant(receivedAt);
   const last = book.events.at(-1);
   requireThat(
-    !last || at >= last.at,
+    !last || receivedAt >= last.at,
     "Clock precedes the last recorded event.",
   );
-  const event = {
-    seq: book.events.length + 1,
-    at,
-    previous: last?.hash ?? ROOT,
-    command: structuredClone(command),
-  };
-  apply(cases, event);
-  const next = {
-    format: FORMAT,
-    events: [...book.events, { ...event, hash: sha256(canonical(event)) }],
-  };
+  const events = [...book.events];
+  let format = book.format;
+  for (const { command, recordedAt } of records) {
+    const body = { at: receivedAt, command: structuredClone(command) };
+    if (recordedAt !== undefined) {
+      instant(recordedAt);
+      requireThat(
+        recordedAt <= receivedAt,
+        "Source review is ahead of the recipient clock.",
+      );
+      body.recordedAt = recordedAt;
+      format = RECEIPT_FORMAT;
+    }
+    const event = writeEvent(events, body);
+    apply(cases, event);
+  }
+  const next = { format, events };
   requireThat(
     byteLength(serializeBook(next)) <= MAX_BYTES,
     "Casebook size limit reached.",
   );
   return next;
+}
+export function append(book, command, at = new Date().toISOString()) {
+  return appendBatch(book, [{ command }], at);
+}
+export function appendCaseSuffix(book, suffix, receivedAt) {
+  return appendBatch(
+    book,
+    suffix.map((e) => ({ command: e.command, recordedAt: e.at })),
+    receivedAt,
+  );
 }
 export function changes(item, sourceId) {
   const captures = item.captures.filter((c) => c.sourceId === sourceId);
@@ -489,7 +556,8 @@ export function queue(book, on = today()) {
   );
 }
 export function brief(book, caseId, on = today()) {
-  const item = replay(book).find((c) => c.id === caseId);
+  const scoped = caseJournal(book, caseId);
+  const [item] = replay(scoped);
   requireThat(item, "Unknown case.");
   const result = assess(item, on);
   const lines = [
@@ -497,7 +565,7 @@ export function brief(book, caseId, on = today()) {
     item.question,
     `Case ${item.id} · ${result.status} on ${on}`,
     `Owner: ${item.owner} · due ${item.due} · evidence window ${item.maxAge} days · minimum publishers and hosts ${item.minPublishers}`,
-    `Journal through event ${book.events.length}: ${book.events.at(-1)?.hash}`,
+    `Case-local journal through event ${scoped.events.length}: ${scoped.events.at(-1)?.hash}`,
     "",
     "Source coverage",
   ];
