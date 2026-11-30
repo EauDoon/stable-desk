@@ -80,6 +80,33 @@ function sourceURL(source) {
   url.hash = "";
   return url;
 }
+function validateScope(sources, minimum) {
+  const ids = new Set(),
+    urls = new Set();
+  for (const s of sources) {
+    fields(s, ["id", "title", "publisher", "url"]);
+    id(s.id, "source");
+    label(s.title, "source title", 400);
+    label(s.publisher, "publisher");
+    const url = sourceURL(s).href;
+    requireThat(
+      !ids.has(s.id) && !urls.has(url),
+      "Duplicate source ID or URL.",
+    );
+    ids.add(s.id);
+    urls.add(url);
+  }
+  requireThat(
+    minimum <= new Set(sources.map((s) => person(s.publisher))).size &&
+      minimum <=
+        new Set(
+          sources.map((s) =>
+            new URL(s.url).hostname.toLowerCase().replace(/^www\./, ""),
+          ),
+        ).size,
+    "The source list cannot meet the chosen publisher and host minimum.",
+  );
+}
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   if (value && typeof value === "object")
@@ -147,6 +174,7 @@ const schema = {
   resolve: ["issueId", "reason"],
   decide: ["disposition", "reason"],
   reschedule: ["owner", "due", "reason"],
+  replace: ["sourceId", "source", "reason"],
 };
 
 function apply(cases, event) {
@@ -189,31 +217,7 @@ function apply(cases, event) {
       Number.isInteger(minimum) && minimum >= 1 && minimum <= 20,
       "Minimum publishers must be 1–20.",
     );
-    const ids = new Set(),
-      urls = new Set();
-    for (const s of c.sources) {
-      fields(s, ["id", "title", "publisher", "url"]);
-      id(s.id, "source");
-      label(s.title, "source title", 400);
-      label(s.publisher, "publisher");
-      const url = sourceURL(s).href;
-      requireThat(
-        !ids.has(s.id) && !urls.has(url),
-        "Duplicate source ID or URL.",
-      );
-      ids.add(s.id);
-      urls.add(url);
-    }
-    requireThat(
-      minimum <= new Set(c.sources.map((s) => person(s.publisher))).size &&
-        minimum <=
-          new Set(
-            c.sources.map((s) =>
-              new URL(s.url).hostname.toLowerCase().replace(/^www\./, ""),
-            ),
-          ).size,
-      "The source list cannot meet the chosen publisher and host minimum.",
-    );
+    validateScope(c.sources, minimum);
     cases.set(c.caseId, {
       ...record,
       minPublishers: minimum,
@@ -222,6 +226,7 @@ function apply(cases, event) {
       issues: [],
       decisions: [],
       assignments: [],
+      replacements: [],
       lastBasis: seq,
     });
     return;
@@ -267,7 +272,12 @@ function apply(cases, event) {
       day(c.due) >= when,
       "Escalation deadline precedes registration.",
     );
-    item.issues.push({ ...record, resolution: null });
+    item.issues.push({
+      ...record,
+      currentSourceId: c.sourceId,
+      followUpFrom: { seq, at },
+      resolution: null,
+    });
   } else if (c.type === "resolve") {
     const issue = item.issues.find((i) => i.issueId === c.issueId);
     requireThat(issue && !issue.resolution, "No open escalation with this ID.");
@@ -276,15 +286,42 @@ function apply(cases, event) {
       "Resolution requires a reviewer other than the escalator.",
     );
     const capture = item.captures.findLast(
-      (row) => row.sourceId === issue.sourceId,
+      (row) => row.sourceId === issue.currentSourceId,
     );
     requireThat(
       capture &&
-        capture.seq > issue.seq &&
-        capture.observed >= issue.at.slice(0, 10),
+        capture.seq > issue.followUpFrom.seq &&
+        capture.observed >= issue.followUpFrom.at.slice(0, 10),
       "Record follow-up evidence for the escalated source first.",
     );
     issue.resolution = { ...record, evidenceSeq: capture.seq };
+  } else if (c.type === "replace") {
+    const index = item.sources.findIndex((source) => source.id === c.sourceId);
+    const previousSource = item.sources[index];
+    // Old journal commands must keep their original source arrays and metadata.
+    const nextScope = item.sources.map((source, i) =>
+      i === index ? c.source : source,
+    );
+    validateScope(nextScope, item.minPublishers);
+    requireThat(
+      c.source.id !== previousSource.id &&
+        !item.replacements.some((change) => change.sourceId === c.source.id),
+      "Use a new source ID. Retired IDs remain reserved for historical citations.",
+    );
+    requireThat(
+      sourceURL(c.source).href !== sourceURL(previousSource).href,
+      "Choose a different source URL. Record a new capture for revisions at the same URL.",
+    );
+    const transferredIssues = [];
+    for (const issue of item.issues) {
+      if (!issue.resolution && issue.currentSourceId === c.sourceId) {
+        issue.currentSourceId = c.source.id;
+        issue.followUpFrom = { seq, at };
+        transferredIssues.push(issue.issueId);
+      }
+    }
+    item.sources = nextScope;
+    item.replacements.push({ ...record, previousSource, transferredIssues });
   } else if (c.type === "reschedule") {
     label(c.owner, "case owner", 80);
     requireThat(
@@ -430,7 +467,7 @@ export function queue(book, on = today()) {
         ...common,
         owner: issue.owner,
         due: issue.due,
-        reason: `${issue.severity} escalation ${issue.issueId}: ${issue.reason}`,
+        reason: `${issue.severity} escalation ${issue.issueId} · ${issue.currentSourceId}: ${issue.reason}`,
         priority:
           issue.severity === "critical" ? 0 : issue.severity === "high" ? 1 : 2,
       });
@@ -485,10 +522,30 @@ export function brief(book, caseId, on = today()) {
     lines.push(
       `${issue.issueId} · ${issue.sourceId} · ${issue.severity} · assigned to ${issue.owner} · due ${issue.due} · raised by ${issue.actor}: ${issue.reason}`,
     );
+    if (issue.currentSourceId !== issue.sourceId)
+      lines.push(
+        `Follow-up source: ${issue.currentSourceId} (transferred at #${issue.followUpFrom.seq})`,
+      );
     if (issue.resolution)
       lines.push(
         `Resolved by ${issue.resolution.actor} against evidence #${issue.resolution.evidenceSeq}: ${issue.resolution.reason}`,
       );
+  }
+  if (item.replacements.length) {
+    lines.push("", "Source succession");
+    for (const change of item.replacements) {
+      const previous = change.previousSource,
+        next = change.source;
+      lines.push(
+        `#${change.seq} · ${change.at} · ${change.actor}: ${change.reason}`,
+        `Retired: ${previous.id} · ${previous.publisher} · ${previous.title} · ${previous.url}`,
+        `Successor: ${next.id} · ${next.publisher} · ${next.title} · ${next.url}`,
+      );
+      if (change.transferredIssues.length)
+        lines.push(
+          `Transferred escalations: ${change.transferredIssues.join(", ")}`,
+        );
+    }
   }
   if (item.assignments.length) {
     lines.push("", "Assignment history");
@@ -504,5 +561,29 @@ export function brief(book, caseId, on = today()) {
       `Evidence basis: ${d.basis.map((b) => b.sourceId + "@" + (b.seq ?? "missing")).join(", ")}`,
       ...d.blockers,
     );
+  // A handover must stand alone when a later capture or source has replaced
+  // the one cited by an earlier decision. Include each referenced passage once.
+  const cited = new Set();
+  for (const decision of item.decisions)
+    for (const reference of decision.basis)
+      if (reference.seq !== null) cited.add(reference.seq);
+  for (const issue of item.issues)
+    if (issue.resolution) cited.add(issue.resolution.evidenceSeq);
+  if (cited.size) {
+    const sources = new Map(
+      [...item.sources, ...item.replacements.map((r) => r.previousSource)].map(
+        (source) => [source.id, source],
+      ),
+    );
+    lines.push("", "Evidence cited in decisions and escalation closures");
+    for (const capture of item.captures.filter((row) => cited.has(row.seq))) {
+      const source = sources.get(capture.sourceId);
+      lines.push(
+        `#${capture.seq} · ${source.id} · ${source.publisher} · ${source.title} · ${source.url}`,
+        `Observed ${capture.observed} · ${capture.locator} · ${capture.actor} · ${capture.stance}`,
+        capture.excerpt,
+      );
+    }
+  }
   return lines.join("\n") + "\n";
 }

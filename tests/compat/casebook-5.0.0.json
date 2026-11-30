@@ -1,0 +1,59 @@
+{
+  "format": "stable-desk-casebook/1",
+  "events": [
+    {
+      "seq": 1,
+      "at": "2026-11-30T12:00:00.000Z",
+      "previous": "0000000000000000000000000000000000000000000000000000000000000000",
+      "command": {
+        "type": "open",
+        "actor": "Lead",
+        "owner": "Lead",
+        "title": "Synthetic migration case",
+        "question": "What does the specimen record?",
+        "due": "2026-12-10",
+        "maxAge": 30,
+        "minPublishers": 1,
+        "sources": [
+          {
+            "id": "original-record",
+            "title": "Original specimen",
+            "publisher": "Fixture authority",
+            "url": "https://old.example/specimen"
+          }
+        ],
+        "caseId": "migration-case"
+      },
+      "hash": "6189b591b98867305d7693a5bdabd8fd0cc5ee43d1286e458d0db1e809e26a21"
+    },
+    {
+      "seq": 2,
+      "at": "2026-11-30T12:00:00.000Z",
+      "previous": "6189b591b98867305d7693a5bdabd8fd0cc5ee43d1286e458d0db1e809e26a21",
+      "command": {
+        "type": "capture",
+        "actor": "Recorder",
+        "sourceId": "original-record",
+        "stance": "supports",
+        "observed": "2026-11-30",
+        "locator": "Original appendix 2",
+        "excerpt": "As printed in the original fixture.",
+        "caseId": "migration-case"
+      },
+      "hash": "0f07a55cdd73f0e3c0b3d431d60478aec9991c4b545070f4fecf76c338bb18da"
+    },
+    {
+      "seq": 3,
+      "at": "2026-11-30T12:00:00.000Z",
+      "previous": "0f07a55cdd73f0e3c0b3d431d60478aec9991c4b545070f4fecf76c338bb18da",
+      "command": {
+        "type": "decide",
+        "actor": "Reviewer",
+        "disposition": "accept",
+        "reason": "Checked the original appendix.",
+        "caseId": "migration-case"
+      },
+      "hash": "a23950fed7a70c8fd64f94449213ffeb91e42a4176baeeecacca96fab2c0406e"
+    }
+  ]
+}
