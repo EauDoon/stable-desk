@@ -2,6 +2,7 @@ import {
   assess,
   brief,
   changes,
+  caseJournal,
   eventTime,
   MAX_BYTES,
   queue,
@@ -26,6 +27,9 @@ import {
   archiveReader,
   disputeDetail,
   disputeLedger,
+  observationDetail,
+  reconsiderForm,
+  refreshReviewEvidence,
   registration,
   resolutionCitations,
   updateArchive,
@@ -43,6 +47,7 @@ let baseline = [];
 let caseId = "";
 let through = null;
 let displayedCase;
+let displayedTimeline;
 let preview = null;
 let busy = false;
 let renderedDay;
@@ -342,6 +347,7 @@ function decisionSummary(item, assessment) {
 
 function casePanel(current) {
   displayedCase = null;
+  displayedTimeline = null;
   if (!current)
     return '<section class="cb-card"><h2>Case record</h2><p>Select a case or open a new one above.</p></section>';
   const history = book.events.filter((e) => e.command.caseId === current.id);
@@ -515,6 +521,13 @@ function refreshDay() {
   const summary = app.querySelector("[data-summary]");
   if (through === null && current && summary)
     summary.innerHTML = decisionSummary(current, assess(current));
+  for (const form of app.querySelectorAll(
+    'form[data-type="reconsider"], form[data-type="adjudicate"]',
+  )) {
+    const d = shownDispute(form);
+    if (through === null && current && d)
+      refreshReviewEvidence(form, current, d, timelineForDisplay().events);
+  }
   for (const field of app.querySelectorAll('input[type="date"]')) {
     if (
       !field.closest("details[open]") &&
@@ -605,6 +618,17 @@ function readCommand(formElement) {
       },
     };
   }
+  if (type === "reconsider") {
+    return {
+      type,
+      caseId,
+      incomingTip: fields.get("incomingTip"),
+      rulingHash: fields.get("rulingHash"),
+      actor: fields.get("actor"),
+      reason: fields.get("reason"),
+      evidenceRef: Number(fields.get("evidenceRef")),
+    };
+  }
   if (type === "adjudicate") {
     return {
       type,
@@ -628,6 +652,19 @@ function shownDispute(element) {
   return displayedCase?.disputes.find((d) => d.incomingTip === tip);
 }
 
+// Branch citations use portable case-local event numbers and hashes, including
+// after receipt into a journal with unrelated cases or at an earlier revision.
+function timelineForDisplay() {
+  if (!displayedTimeline) {
+    const visible =
+      through === null
+        ? book
+        : { ...book, events: book.events.slice(0, through) };
+    displayedTimeline = caseJournal(visible, displayedCase.id);
+  }
+  return displayedTimeline;
+}
+
 app.addEventListener(
   "toggle",
   (event) => {
@@ -644,32 +681,49 @@ app.addEventListener(
       const holder = node.querySelector(":scope > div");
       if (!holder.hasChildNodes()) {
         const dispute = shownDispute(node);
-        const history = book.events.filter(
-          (e) =>
-            e.command.caseId === displayedCase.id &&
-            (through === null || e.seq <= through),
-        );
         holder.innerHTML = disputeDetail(
           displayedCase,
           dispute,
-          history,
+          timelineForDisplay().events,
           through !== null,
         );
       }
     }
-    if (node.matches("details[data-resolution-citations]")) {
+    if (
+      node.matches(
+        "details[data-reconsider-entry], details[data-challenge-evidence], details[data-resolution-citations]",
+      )
+    ) {
       const holder = node.querySelector(":scope > div");
       if (!node.open) {
-        holder.replaceChildren();
+        // Preserve a typed challenge while another disclosure is being read.
+        if (!node.hasAttribute("data-reconsider-entry"))
+          holder.replaceChildren();
         return;
       }
       const d = shownDispute(node);
-      const history = book.events.filter(
-        (e) =>
-          e.command.caseId === displayedCase.id &&
-          (through === null || e.seq <= through),
-      );
-      holder.innerHTML = resolutionCitations(d, history);
+      const journal = timelineForDisplay();
+      if (node.hasAttribute("data-reconsider-entry")) {
+        if (!holder.querySelector("form") && through === null && d.resolution)
+          holder.innerHTML = reconsiderForm(displayedCase, d, journal.events);
+      } else if (node.hasAttribute("data-challenge-evidence")) {
+        const challenge = d.reconsiderations.find(
+          (c) => c.caseRef === Number(node.dataset.challengeEvidence),
+        );
+        if (challenge)
+          holder.innerHTML = observationDetail(
+            journal.events[challenge.evidenceRef - 1],
+            journal,
+          );
+      } else {
+        const hash = node.dataset.resolutionCitations;
+        const ruling =
+          d.resolution?.caseHash === hash
+            ? d.resolution
+            : d.reconsiderations.find((c) => c.prior.caseHash === hash)?.prior;
+        if (ruling)
+          holder.innerHTML = resolutionCitations(d, journal.events, ruling);
+      }
       return;
     }
     if (
@@ -885,6 +939,14 @@ app.addEventListener("change", (event) => {
   const field = event.target;
   if (field.matches('[data-type="adjudicate"] [name="outcome"]')) {
     updateOutcome(field);
+    return;
+  }
+  if (field.matches('[data-type="reconsider"] [name="evidenceRef"]')) {
+    const journal = timelineForDisplay();
+    const capture = journal.events[Number(field.value) - 1];
+    field.form.querySelector("[data-contested-observation]").innerHTML = capture
+      ? observationDetail(capture, journal)
+      : "";
     return;
   }
   if (field.matches("[data-archive-event]")) {
