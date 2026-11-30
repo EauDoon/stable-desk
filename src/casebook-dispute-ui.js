@@ -1,3 +1,4 @@
+import { hearingFollowUps, reconsiderationEvidence } from "./dispute.js";
 import { replay } from "./casebook.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -86,7 +87,7 @@ export function disputeLedger(item) {
   if (!item.disputes.length) return "";
   const rows = item.disputes.map((d) => {
     const resolved = d.resolution;
-    return `<li><strong>${resolved ? "Adjudicated" : "Open"} · registered by ${esc(d.actor)}</strong>
+    return `<li><strong>${resolved ? "Adjudicated" : d.reconsiderations.length ? "Reopened" : "Open"} · registered by ${esc(d.actor)}</strong>
       <p>${esc(d.reason)}</p><p class="cb-meta">Recorded ${esc(d.at)} · journal event #${d.seq}</p>
       <details data-dispute="${esc(d.incomingTip)}"><summary>Inspect dispute recorded at #${d.seq}</summary><div></div></details></li>`;
   });
@@ -97,6 +98,7 @@ function resolutionForm(d, followUps) {
   return `<form data-type="adjudicate" aria-label="Adjudicate dispute">
     <input type="hidden" name="incomingTip" value="${esc(d.incomingTip)}">
     <p class="cb-help cb-wide">Cite a divergent event from each branch and explain the disposition. For reassessment, cite a contested source and a later capture on its active successor or original document. A single follow-up must address the source lineage of both source-bearing citations.</p>
+    ${d.reconsiderations.length ? `<p class="cb-help cb-wide">A new reviewer must adjudicate this reopened dispute. The registrar (${esc(d.actor)}), challenger (${esc(d.reconsiderations.at(-1).actor)}) and earlier adjudicator (${esc(d.reconsiderations.at(-1).prior.actor)}) have already participated.</p>` : ""}
     <label>Local cited event<select name="localRef" required><option value="">Choose local event</option>${options(d.localJournal.events.slice(d.common))}</select></label>
     <label>Incoming cited event<select name="incomingRef" required><option value="">Choose incoming event</option>${options(d.incomingJournal.events.slice(d.common))}</select></label>
     <label>Disposition<select name="outcome" required><option value="">Choose disposition</option><option value="retain-local">Retain local evidence</option><option value="reassessed">Reassessed after follow-up</option></select></label>
@@ -107,21 +109,90 @@ function resolutionForm(d, followUps) {
     <button class="button primary" type="submit">Record adjudication</button></form>`;
 }
 
-export function disputeDetail(item, d, history, historical) {
+function rulingSummary(r, prior = false) {
+  return `<h4>${prior ? "Earlier ruling" : "Recorded adjudication"}</h4>
+    <p>${r.outcome === "retain-local" ? "Retained local evidence" : "Reassessed after follow-up"} · ${esc(r.actor)} · ${esc(r.at)}</p>
+    <p>${esc(r.reason)}</p><p class="cb-meta">Ruling case event #${r.caseRef} · ${esc(r.caseHash)}</p>
+    <p class="cb-meta">Local citation #${r.localRef} · incoming citation #${r.incomingRef}${r.followUp ? " · follow-up case event #" + r.followUp : ""}</p>
+    <details data-resolution-citations="${esc(r.caseHash)}"><summary>${prior ? "Inspect earlier ruling citations" : "Inspect adjudication citations"}</summary><div></div></details>`;
+}
+
+function reconsiderations(d) {
+  if (!d.reconsiderations.length) return "";
+  return `<section aria-label="Reconsideration history"><h4>Reconsideration history</h4>
+    <ol class="cb-list">${d.reconsiderations
+      .map(
+        (challenge) => `<li>
+      ${rulingSummary(challenge.prior, true)}
+      <p><strong>Reopened by ${esc(challenge.actor)}</strong> · ${esc(challenge.at)} · case event #${challenge.caseRef}</p>
+      <p>${esc(challenge.reason)}</p>
+      <details data-challenge-evidence="${challenge.caseRef}"><summary>Inspect reopening evidence #${challenge.evidenceRef}</summary><div></div></details>
+    </li>`,
+      )
+      .join("")}</ol></section>`;
+}
+
+export function reconsiderForm(item, d, events) {
+  const choices = reconsiderationEvidence(item, d, events);
+  if (!choices.length)
+    return "<p>No eligible observation. Record fresh evidence after the ruling. Use an active source from the cited lineage when the ruling identifies one. Only the latest observation on that source is eligible.</p>";
+  return `<form data-type="reconsider" aria-label="Reconsider adjudication">
+    <input type="hidden" name="incomingTip" value="${esc(d.incomingTip)}">
+    <input type="hidden" name="rulingHash" value="${esc(d.resolution.caseHash)}">
+    <p class="cb-help cb-wide">Reopens ruling #${d.resolution.caseRef} by ${esc(d.resolution.actor)} and preserves its original citations.</p>
+    <label>New evidence<select name="evidenceRef" required><option value="">Choose an observation</option>${options(choices)}</select></label>
+    <p class="cb-help cb-wide" data-evidence-freshness></p><div class="cb-wide" data-contested-observation></div>
+    <label class="cb-wide">Reason for reconsideration<textarea name="reason" maxlength="2500" required></textarea></label>
+    <label>Challenged by<input name="actor" maxlength="80" required></label>
+    <button class="button primary" type="submit">Reopen dispute</button></form>`;
+}
+
+export function refreshReviewEvidence(form, item, d, events) {
+  const reopening = form.dataset.type === "reconsider";
+  if (!reopening && !d.reconsiderations.length) return;
+  const choices = reopening
+    ? reconsiderationEvidence(item, d, events)
+    : hearingFollowUps(item, d, events);
+  const select = reopening ? form.elements.evidenceRef : form.elements.followUp;
+  const selected = Number(select.value);
+  const stillEligible = choices.some((e) => e.seq === selected);
+  select.innerHTML =
+    (reopening
+      ? '<option value="">Choose an observation</option>'
+      : '<option value="">Choose follow-up capture</option>') +
+    options(choices, selected);
+  if (reopening) {
+    if (!stillEligible)
+      form.querySelector("[data-contested-observation]").replaceChildren();
+    form.querySelector("[data-evidence-freshness]").textContent = choices.length
+      ? ""
+      : "No cited observation is current. Record fresh evidence before reopening.";
+  }
+}
+
+export function observationDetail(event, journal) {
+  return commandDetails(event, journal, "Cited case event digest");
+}
+
+export function disputeDetail(item, d, events, historical) {
   const activeIds = new Set(item.sources.map((s) => s.id));
-  const followUps = history.flatMap((event, i) =>
-    event.seq > d.seq &&
-    event.command.type === "capture" &&
-    activeIds.has(event.command.sourceId)
-      ? [{ ...event, seq: i + 1, at: event.recordedAt ?? event.at }]
-      : [],
-  );
+  const followUps =
+    historical || d.resolution
+      ? []
+      : d.reconsiderations.length
+        ? hearingFollowUps(item, d, events)
+        : events.filter(
+            (e) =>
+              e.seq > d.localJournal.events.length + 1 &&
+              e.command.type === "capture" &&
+              activeIds.has(e.command.sourceId),
+          );
   const r = d.resolution;
   const result = r
-    ? `<h4>Recorded adjudication</h4><p>${r.outcome === "retain-local" ? "Retained local evidence" : "Reassessed after follow-up"} · ${esc(r.actor)} · ${esc(r.at)}</p>
-      <p>${esc(r.reason)}</p>
-      <p class="cb-meta">Local citation #${r.localRef} · incoming citation #${r.incomingRef}${r.followUp ? " · follow-up case event #" + r.followUp : ""}</p>
-      <details data-resolution-citations><summary>Inspect adjudication citations</summary><div></div></details>`
+    ? rulingSummary(r) +
+      (historical
+        ? ""
+        : "<details data-reconsider-entry><summary>Reconsider this ruling</summary><div></div></details>")
     : historical
       ? "<p>Open at this historical revision.</p>"
       : resolutionForm(d, followUps);
@@ -129,7 +200,7 @@ export function disputeDetail(item, d, history, historical) {
     <p class="cb-meta">Local tip · ${esc(d.localTip)}<br>Incoming tip · ${esc(d.incomingTip)}</p>
     <div class="cb-controls"><button type="button" class="button" data-side="local" data-action="download-branch">Download archived local package</button>
       <button type="button" class="button" data-side="incoming" data-action="download-branch">Download original incoming package</button></div>
-    <details data-archived-branches><summary>Inspect archived branch events</summary><div></div></details>${result}`;
+    <details data-archived-branches><summary>Inspect archived branch events</summary><div></div></details>${reconsiderations(d)}${result}`;
 }
 
 export function updateOutcome(select) {
@@ -142,8 +213,7 @@ export function updateOutcome(select) {
   if (!needed) followUp.value = "";
 }
 
-export function resolutionCitations(d, history) {
-  const r = d.resolution;
+export function resolutionCitations(d, history, r) {
   const follow = r.followUp ? history[r.followUp - 1] : null;
   return `<h4>Local citation</h4>${commandDetails(d.localJournal.events[r.localRef - 1], d.localJournal)}
     <h4>Incoming citation</h4>${commandDetails(d.incomingJournal.events[r.incomingRef - 1], d.incomingJournal)}

@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-11-30
+
+### Added
+
+- Reopen a specific adjudication when a fresh, current observation on a contested source changes its basis. The case records the reviewer’s reason, the original ruling and the exact capture. Another reviewer can adjudicate again, and a fresh decision is required before acceptance is current.
+- Prior rulings and reconsideration evidence survive historical inspection, backups, scoped transfers and cited text handovers. Version 5.4 reads existing casebooks. Use 5.4 or later for a journal containing a reconsideration.
+
 ## [5.3.0] - 2026-11-30
 
 ### Added
