@@ -17,6 +17,17 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-11-30
+
+### Added
+
+- Export and verify one case, including its decisions, source lineage and escalations, without disclosing other cases or full-journal digests. The browser and offline verifier compare the incoming history with a recipient copy.
+- Receive a new case or a matching history extension atomically. Duplicate and older deliveries preserve local work. Divergent histories show the contested fields for inspection. Original review dates determine historical freshness after a later receipt.
+
+### Changed
+
+- Text handovers now use case-local event numbers and digests that match the portable package. Full backups carrying received events preserve both the local receipt time and original review time. [Compatibility details](docs/CASEBOOK.md#storage-and-migration).
+
 ## [5.1.0] - 2026-11-30
 
 ### Added
@@ -368,6 +379,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.2.0]: docs/CASEBOOK.md#hand-off-one-case
 [5.1.0]: docs/CASEBOOK.md#replace-a-source-that-moved
 [5.0.0]: docs/CASEBOOK.md
 [4.3.0]: https://github.com/EauDoon/stable-desk/compare/v4.2.0...v4.3.0
