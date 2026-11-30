@@ -19,6 +19,8 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [5.0.0] - 2026-11-30
 
+### Added
+
 - Added the browser-local source casebook for questions that require a documented evidence review across sources. Its journal retains the question, ownership, deadlines, dated observations and diffs, escalation and closure evidence, decision basis, and later reassignment or reopening.
 - Added historical replay, an owner and severity queue, a cited handover and validated portable backups. IndexedDB transactions reject stale writers and protect existing history during restore.
 - The casebook uses a separate store. Existing research-desk exports and source review backups keep their original formats. See the [workflow, scope ledger and migration notes](docs/CASEBOOK.md).
