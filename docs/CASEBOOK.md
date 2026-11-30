@@ -25,7 +25,7 @@ The successor must have a different URL from the outgoing reference and satisfy 
 
 Open the current case and select **Download case package**. The compact JSON file contains that case’s original commands and UTC review times, including its signed decisions, citations, source replacements and escalation history. Its event numbers and digest chain start from the first event in this case. **Download handover** uses the same case-local numbering for the human-readable report.
 
-On the recipient browser, use **Receive a case → Preview case package**. Inspect the case ID, event counts and digest. A new case can be added. If the recipient’s case is an exact prefix, confirm to append the missing events. A duplicate or older delivery leaves the local case intact. If the histories diverge, the preview shows the first contested event, including field differences and both records. Inspect the other version in an empty browser profile if needed. An intervening edit in another tab invalidates the confirmation. Load the latest saved casebook and preview the package again.
+On the recipient browser, use **Receive a case → Preview case package**. Inspect the case ID, event counts and digest. A new case can be added. If the recipient’s case is an exact prefix, confirm to append the missing events. A duplicate or older delivery leaves the local case intact. If the histories diverge, the preview shows the first contested event, including field differences and both records. Inspect both complete histories and register a dispute when the conflicting evidence needs a recorded decision. An unrelated registration with the same case ID must be inspected in a separate browser profile. An intervening edit in another tab invalidates the confirmation. Load the latest saved casebook and preview the package again.
 
 The package contains no sibling case records, global event numbers or global journal hash. Text that a reviewer deliberately placed in the selected case travels with it. Check excerpts and notes before handing over the file. Confirmed imports retain existing local events and do not contact any source, issuer or recipient. The recipient’s local receipt clock must be at least as late as the latest incoming event. A package can still be verified and inspected before that time.
 
@@ -39,6 +39,30 @@ node scripts/verify-case.mjs selected-case.json --against recipient-backup.json
 The JSON result identifies the case, digest, active source IDs, decisions, source moves and open escalations. With a recipient backup it also reports the proposed reconciliation. A well-formed divergent package is valid input and reports a fork. An invalid or oversized file exits 1; a usage error exits 2. These commands only read the files. The digest does not identify or authenticate a sender.
 
 A fresh recipient can adopt a case-local chain exactly. A recipient with an existing journal appends incoming events at its local receipt time and keeps each original review time. Historical views assess the evidence on the original event’s date. The current view uses today. Re-exporting an unchanged case produces the same portable chain from either browser.
+
+## Adjudicate diverging evidence
+
+When **Receive a case** reports that two histories diverge, expand **Compare complete histories**. The first difference may precede the important evidence. Inspect later events in both branches, including passages that contradict a previous decision. Select **Register evidence dispute**, identify the reviewer and explain the question. Only histories that share the case’s original registration can be registered together.
+
+Registration preserves the original local case package at its recorded tip and the exact supplied UTF-8 peer file. Existing observations and signed decisions keep their original basis. An open dispute appears in the case and reopens its current finding. A reviewer can put the case on hold while investigating. A dispute must be adjudicated before another acceptance.
+
+Open the registered dispute to inspect or download either branch. A different named reviewer cites one case-local event after the divergence on **each** branch, gives a rationale and records a disposition:
+
+- **Retain local evidence** records why the local branch remains appropriate after considering the cited peer evidence.
+- **Reassess after follow-up** also cites a new, dated capture made after registration on the contested source or its current successor. At least one branch citation must identify a source. Where both do, their original source must match. A capture on a different source cannot settle the dispute.
+
+A closed dispute records each citation's branch digest, event number and event digest. The case still requires a new decision before it returns to current. Historical replay restores the status as of each event. The text handover cites the resolution passages. A case package or full backup retains the original archives through receipt, restart and onward transfer.
+
+**Raw evidence and acceptance plan.** The original 5.2.0 model at `055705735ead64162dfd072210faca713b5f3ba3` produced these synthetic [local](../tests/compat/5.2-fork-local.json) and [peer](../tests/compat/5.2-fork-peer.json) files. Both begin with the same three events and a signed decision. The local branch has five events in total. The peer has six, including a contradiction at event 5 after the first changed excerpt at event 4.
+
+| Observation | Untouched 5.2.0 | 5.3.0 acceptance |
+| --- | --- | --- |
+| What the comparison exposes | First difference only; the later contradictory passage is absent from the preview | Both complete branches can be inspected and downloaded. |
+| Active case after inspecting a disagreement | Zero saved disputes; local decision still current | Explicit registration creates one dispute and blocks acceptance. Preview alone leaves the case intact. |
+| Evidence identity | Separate package files are needed to recover the peer branch | Restored local and peer file SHA-256 values remain `8fb8efa30b29b2b86b6c24e07e74a95e426e28e1db0fde3b9e78a9fefcebf97f` and `0a2b8eae982dca9db0df9b3c6ef3c115d38302457f9ced2c979fa6aa61427398`, respectively. |
+| Disconfirming inputs | An ordinary fork import is refused | Matching or unrelated roots cannot open a dispute. Shared-prefix-only references, a stale registration, an unrelated follow-up, duplicate JSON members, or unusable archives cannot change the case. |
+
+The [model checks](../tests/case-dispute.test.mjs) compare the original file bytes, resolve and reopen decisions, trace a two-step successor, and forward a disputed case into a recipient with other records. The [browser checks](../tests/case-dispute.spec.js) exercise the normal intake, branch inspection, citations, reload and stale confirmation. Run `node --test tests/case-dispute.test.mjs` and `npx --no-install playwright test tests/case-dispute.spec.js`.
 
 ## Scope and acceptance ledger
 
@@ -74,3 +98,6 @@ Dates use the device clock in UTC. The case question and evidence policy are pin
 A journal from 5.0.0 opens in 5.1.0 with the original event hashes. Once a replacement has been recorded, use 5.1.0 or later to read that journal. Export before downgrading if an earlier installation must keep a pre-replacement copy. A valid backup ahead of the device clock stays readable, but new events must follow the newest recorded timestamp. Correct the device time if it is wrong. If a historical event was recorded in the future, keep its journal and export intact. Use a fresh browser profile for urgent new work until its timestamp passes.
 
 Version 5.2.0 reads prior full backups. A full journal upgrades from `stable-desk-casebook/1` to `stable-desk-casebook/2` when case events are imported into a nonempty destination. Its existing prefix and hashes stay intact. Older applications cannot read a receipt-bearing full backup. Keep a pre-import backup if you need the earlier reader. The portable envelope is `stable-desk-case/1`. Its nested journal contains the selected case’s events with original timestamps and no receipt fields. Use the new package intake for that envelope and the existing full-backup intake for a complete journal. Full workspaces remain limited to two MiB; a case package allows another 1,024 bytes for the envelope. An extension that would exceed a recipient’s capacity is refused as a whole.
+
+
+Version 5.3.0 reads existing journals and packages. Once a dispute is registered, use 5.3.0 or later for the resulting archive. The peer file is stored in full inside the case and travels with future exports. Its contents count against the existing two-MiB journal limit. Verification allows four nested peer archives and 25,000 event visits, including reconstructed local prefixes and archived branches. An over-limit save fails atomically. Duplicate JSON member names are rejected to prevent hidden values from entering the retained file. The archive preserves provenance and reviewer attribution as entered locally; the file digests do not authenticate people or publishers.

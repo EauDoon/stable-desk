@@ -1,32 +1,22 @@
 import {
+  append,
   appendCaseSuffix,
   caseJournal,
-  emptyBook,
   MAX_BYTES,
   replay,
   serializeBook,
 } from "./casebook.js";
 
-const FORMAT = "stable-desk-case/1";
+import {
+  CASE_PACKAGE_FORMAT as FORMAT,
+  packageJournal,
+  parseUnambiguousJSON,
+} from "./dispute.js";
 export const MAX_PACKAGE_BYTES = MAX_BYTES + 1024;
 const bytes = (text) => new TextEncoder().encode(text).length;
 
 function checked(pack) {
-  if (
-    !pack ||
-    typeof pack !== "object" ||
-    Array.isArray(pack) ||
-    Object.keys(pack).length !== 3 ||
-    !["format", "caseId", "journal"].every((key) => Object.hasOwn(pack, key)) ||
-    pack.format !== FORMAT ||
-    typeof pack.caseId !== "string" ||
-    pack.journal?.format !== emptyBook().format ||
-    !Array.isArray(pack.journal.events) ||
-    !pack.journal.events.length
-  )
-    throw Error("Expected a single-case handoff package.");
-  if (pack.journal.events.some((e) => e?.command?.caseId !== pack.caseId))
-    throw Error("Package contains an event outside its declared case.");
+  packageJournal(pack);
   const raw = serializeBook(pack.journal);
   if (bytes(raw) > MAX_BYTES)
     throw Error("Case journal exceeds the backup size limit.");
@@ -43,7 +33,7 @@ export function exportCase(book, caseId) {
 export function parseCasePackage(raw) {
   if (typeof raw !== "string" || bytes(raw) > MAX_PACKAGE_BYTES)
     throw Error("Case package exceeds the file size limit.");
-  const pack = JSON.parse(raw);
+  const pack = parseUnambiguousJSON(raw);
   checked(pack);
   return pack;
 }
@@ -106,6 +96,7 @@ function plan(book, pack, now) {
     replacements: item.replacements.length,
     decisions: item.decisions.length,
     openEscalations: item.issues.filter((i) => !i.resolution).length,
+    openDisputes: item.disputes.filter((d) => !d.resolution).length,
     tip: incoming.at(-1).hash,
     problem: null,
     differences:
@@ -155,5 +146,36 @@ export function inspectCase(pack) {
     replacements: item.replacements.length,
     decisions: item.decisions.length,
     openEscalations: item.issues.filter((issue) => !issue.resolution).length,
+    openDisputes: item.disputes.filter((d) => !d.resolution).length,
   };
+}
+
+export function recordDispute(
+  book,
+  pack,
+  { actor, reason, raw = JSON.stringify(pack) },
+  now = new Date().toISOString(),
+) {
+  const review = previewCase(book, pack, now);
+  if (review.status !== "fork" || !review.common)
+    throw Error(
+      "A dispute requires divergent histories from a shared case registration.",
+    );
+  const item = replay(book).find((c) => c.id === pack.caseId);
+  if (item.disputes.some((d) => d.incomingTip === review.tip)) return book;
+  const localTip = caseJournal(book, pack.caseId).events.at(-1).hash;
+  return append(
+    book,
+    {
+      type: "dispute",
+      caseId: pack.caseId,
+      actor,
+      reason,
+      common: review.common,
+      localTip,
+      incomingTip: review.tip,
+      incomingRaw: raw,
+    },
+    now,
+  );
 }

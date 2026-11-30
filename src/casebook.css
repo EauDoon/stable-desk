@@ -163,3 +163,7 @@
     grid-template-columns: 1fr;
   }
 }
+
+.cb-card [hidden] {
+  display: none;
+}
