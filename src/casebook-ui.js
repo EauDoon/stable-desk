@@ -1,0 +1,548 @@
+import {
+  assess,
+  brief,
+  changes,
+  MAX_BYTES,
+  queue,
+  replay,
+  serializeBook,
+  validateBook,
+} from "./casebook.js";
+import { readBook, restoreBook, saveCommand } from "./casebook-store.js";
+import { uuid } from "./workspace.js";
+import { escapeHTML as esc } from "./workflow-ui.js";
+
+const app = document.querySelector("#cb-app");
+const status = document.querySelector("#cb-status");
+const alert = document.querySelector("#cb-alert");
+const dateNow = () => new Date().toISOString().slice(0, 10);
+let book;
+let baseline = [];
+let caseId = "";
+let through = null;
+let preview = null;
+let busy = false;
+let renderedDay;
+let readingTip = false;
+const external = document.querySelector("#cb-external");
+let channel;
+try {
+  channel = new BroadcastChannel("stable-desk-casebook-updates");
+} catch {
+  /* Focus also checks the journal. */
+}
+const tip = (journal) => journal.events.at(-1)?.hash;
+function notifySaved() {
+  external.hidden = true;
+  channel?.postMessage(tip(book));
+}
+async function checkTip() {
+  if (!book || readingTip) return;
+  readingTip = true;
+  const seen = book;
+  try {
+    const latest = await readBook();
+    if (book === seen) external.hidden = tip(book) === tip(latest);
+  } catch (error) {
+    alert.textContent = error.message;
+  } finally {
+    readingTip = false;
+  }
+}
+channel?.addEventListener("message", checkTip);
+
+function option(value, label, selected = false) {
+  return `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
+}
+
+function input(
+  label,
+  name,
+  { type = "text", value = "", maxLength = 140 } = {},
+) {
+  return `<label>${esc(label)}<input required name="${esc(name)}" type="${type}" value="${esc(value)}" maxlength="${maxLength}"></label>`;
+}
+
+function note(label, name, maxLength = 2500) {
+  return `<label class="cb-wide">${esc(label)}<textarea required name="${esc(name)}" maxlength="${maxLength}" rows="2"></textarea></label>`;
+}
+
+const save = (label) =>
+  `<button class="button primary" type="submit">${label}</button>`;
+const actor = () => input("Recorded by", "actor", { maxLength: 80 });
+const form = (id, label, fields) =>
+  `<form data-type="${id}" aria-label="${label}">${fields}</form>`;
+const section = (title, contents) =>
+  `<details><summary>${title}</summary>${contents}</details>`;
+const list = (rows, fallback) =>
+  rows.length
+    ? `<ul class="cb-list">${rows.map((row) => `<li>${row}</li>`).join("")}</ul>`
+    : `<p class="cb-meta">${fallback}</p>`;
+
+function customSource() {
+  return `<fieldset class="cb-wide" data-custom><legend>Additional source</legend>
+    ${input("Source title", "sourceTitle", { maxLength: 400 })}${input("Publisher", "publisher")}
+    ${input("Source URL (HTTPS)", "url", { type: "url", maxLength: 1500 })}
+    <button class="button" type="button" data-action="remove-source">Remove source</button></fieldset>`;
+}
+
+function intake() {
+  const sourceChoices = baseline
+    .map(
+      (s) =>
+        `<label class="cb-check"><input type="checkbox" name="baselineId" value="${esc(s.id)}">${esc(s.publisher)} · ${esc(s.title)}</label>`,
+    )
+    .join("");
+  return `<section class="cb-card">${section(
+    "Open a new case",
+    form(
+      "open",
+      "New case",
+      input("Case title", "title") +
+        note("Review question", "question", 1000) +
+        input("Case owner", "owner", { maxLength: 80 }) +
+        input("Review due (UTC)", "due", { type: "date", value: dateNow() }) +
+        '<label>Evidence validity (days)<input name="maxAge" type="number" min="1" max="365" value="30" required></label>' +
+        `<label>Minimum distinct publishers and source hosts<input name="minPublishers" type="number" min="1" max="20" value="2" required></label><fieldset class="cb-wide"><legend>Required source coverage</legend><p class="cb-help">Choose public baseline sources or add source references. Set the minimum to one for a single-authority review. Publisher and host counts describe recorded sources.</p>${sourceChoices}
+      <div data-custom-list></div><button class="button" type="button" data-action="add-source">Add source reference</button></fieldset>` +
+        actor() +
+        save("Open case"),
+    ),
+  )}</section>`;
+}
+
+function portfolio(cases) {
+  const rows = queue(book);
+  return `<aside><section class="cb-card"><h2>Work queue</h2>${list(
+    rows.map(
+      (item) =>
+        `<button type="button" data-case="${esc(item.caseId)}">${esc(item.title)}</button>
+     <p>${esc(item.reason)}</p><p class="cb-meta">${esc(item.owner)} · due ${esc(item.due)}</p>`,
+    ),
+    "No work is queued.",
+  )}</section>
+  <section class="cb-card"><h2>All cases</h2>${list(
+    cases.map(
+      (item) =>
+        `<button type="button" data-case="${esc(item.id)}"${item.id === caseId ? ' aria-current="true"' : ""}>${esc(item.title)}</button>
+      <p class="cb-meta">${esc(item.owner)} · ${esc(assess(item).status)}</p>`,
+    ),
+    "Open a case to start a review.",
+  )}</section></aside>`;
+}
+
+function sourceSelect(item) {
+  return `<label>Source<select required name="sourceId">${item.sources
+    .map((s) => option(s.id, s.publisher + " · " + s.title))
+    .join("")}</select></label>`;
+}
+
+function coverage(item, assessment) {
+  const rows = assessment.coverage.map(({ source, latest, condition }) => {
+    const revisions = changes(item, source.id);
+    return `<strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(condition)}</p>
+      <p class="cb-meta"><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></p>
+      ${latest ? `<p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : ""}
+      ${
+        revisions.length
+          ? section(
+              "Compare captures",
+              list(
+                revisions.map(
+                  ({ before, after, fields }) =>
+                    `<strong>Events ${esc(before.seq)} → ${esc(after.seq)}</strong><p>Changed fields · ${esc(fields.join(", ") || "none")}</p>
+         ${fields.map((field) => `<p class="cb-snapshot"><b>${esc(field)}</b> · ${esc(before[field])} → ${esc(after[field])}</p>`).join("")}`,
+                ),
+                "",
+              ),
+            )
+          : ""
+      }`;
+  });
+  return `<h3>Source coverage</h3>${list(rows, "No sources recorded.")}`;
+}
+
+function capturesAndIssues(item) {
+  const openIssues = item.issues.filter((issue) => !issue.resolution);
+  const capture = form(
+    "capture",
+    "New evidence capture",
+    sourceSelect(item) +
+      input("Observed on (UTC)", "observed", {
+        type: "date",
+        value: dateNow(),
+      }) +
+      input("Page or section locator", "locator", { maxLength: 400 }) +
+      note("Dated excerpt or observation", "excerpt", 4000) +
+      '<label>Relation to the question<select name="stance"><option value="supports">Supports</option><option value="contradicts">Contradicts</option><option value="unclear">Unclear</option></select></label>' +
+      actor() +
+      save("Save capture"),
+  );
+  const escalate = form(
+    "escalate",
+    "New escalation",
+    sourceSelect(item) +
+      '<label>Severity<select name="severity"><option value="normal">Normal</option><option value="high">High</option><option value="critical">Critical</option></select></label>' +
+      input("Escalation owner", "owner", { maxLength: 80 }) +
+      input("Resolution due (UTC)", "due", { type: "date", value: dateNow() }) +
+      note("Escalation reason", "reason") +
+      actor() +
+      save("Open escalation"),
+  );
+  const resolve = openIssues.length
+    ? form(
+        "resolve",
+        "Resolve escalation",
+        `<p class="cb-help cb-wide">Record a new capture on the escalated source first. Resolution requires a different reviewer from the person who opened the escalation.</p>
+    <label>Open escalation<select name="issueId">${openIssues.map((i) => option(i.issueId, i.severity + " · " + i.reason)).join("")}</select></label>` +
+          note("Resolution reason", "reason") +
+          actor() +
+          save("Resolve escalation"),
+      )
+    : "";
+  return (
+    section("Record a source capture", capture) +
+    section("Open an escalation", escalate) +
+    (resolve ? section("Resolve an escalation", resolve) : "")
+  );
+}
+
+function decisionForm() {
+  return section(
+    "Record a decision",
+    form(
+      "decide",
+      "Case decision",
+      '<p class="cb-help cb-wide">Acceptance requires a reviewer distinct from the owner and current evidence authors. Reviewer names are self-reported. Dates use the local device clock in UTC.</p>' +
+        '<label>Disposition<select name="disposition"><option value="hold">Hold for review</option><option value="accept">Accept evidence</option></select></label>' +
+        note("Decision rationale", "reason") +
+        actor() +
+        save("Save decision"),
+    ),
+  );
+}
+
+function assignmentForm(item) {
+  return section(
+    "Change case assignment or deadline",
+    form(
+      "reschedule",
+      "Case reassignment",
+      input("New case owner", "owner", { value: item.owner, maxLength: 80 }) +
+        input("Next review due (UTC)", "due", {
+          type: "date",
+          value: item.due < dateNow() ? dateNow() : item.due,
+        }) +
+        note("Reason for assignment or deadline change", "reason") +
+        actor() +
+        save("Save assignment"),
+    ),
+  );
+}
+
+function decisionSummary(item, assessment) {
+  return `<h3>Decision status</h3><p><strong data-assessment>${esc(assessment.status)}</strong></p>
+    ${assessment.blockers.length ? `<div class="cb-block"><strong>Open review conditions</strong>${list(assessment.blockers.map(esc), "")}</div>` : ""}
+    ${coverage(item, assessment)}`;
+}
+
+function casePanel(current) {
+  if (!current)
+    return '<section class="cb-card"><h2>Case record</h2><p>Select a case or open a new one above.</p></section>';
+  const history = book.events.filter((e) => e.command.caseId === current.id);
+  const historical = through !== null;
+  const item = historical
+    ? replay(book, through).find((c) => c.id === current.id)
+    : current;
+  const assessment = assess(
+    item,
+    historical ? book.events[through - 1].at.slice(0, 10) : dateNow(),
+  );
+  const historySelect = `<label>View at event<select data-history>${option("", "Current record", !historical)}
+    ${[...history]
+      .reverse()
+      .map((e) =>
+        option(
+          e.seq,
+          "#" + e.seq + " · " + e.command.type + " · " + e.command.actor,
+          e.seq === through,
+        ),
+      )
+      .join("")}</select></label>`;
+  const issueRows = item.issues.map(
+    (i) =>
+      `<strong>${esc(i.severity)} · ${esc(i.reason)}</strong><p>${esc(i.owner)} · due ${esc(i.due)} · ${i.resolution ? "resolved" : "open"} · source ${esc(i.sourceId)} · raised by ${esc(i.actor)}</p>
+      ${i.resolution ? `<p>${esc(i.resolution.actor)} · ${esc(i.resolution.reason)} · evidence #${esc(i.resolution.evidenceSeq)}</p>` : ""}`,
+  );
+  const assignments = history
+    .filter(
+      (e) =>
+        e.command.type === "reschedule" && (!historical || e.seq <= through),
+    )
+    .map(
+      ({ command, at }) =>
+        `<strong>${esc(command.owner)} · due ${esc(command.due)}</strong><p>${esc(command.reason)}</p><p class="cb-meta">${esc(command.actor)} · ${esc(at)}</p>`,
+    );
+  const decisions = item.decisions.map(
+    (d) =>
+      `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(d.at)} · event ${esc(d.seq)}</p>
+    <p class="cb-meta">Evidence basis · ${d.basis.map((row) => esc(row.sourceId) + " #" + esc(row.seq ?? "missing")).join(", ")}</p>`,
+  );
+  return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
+    <p>${esc(item.question)}</p><p class="cb-meta">Owner ${esc(item.owner)} · due ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
+    <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button>'}</div>
+    ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}. Return to Current record to continue reviewing.</p>` : ""}
+    <div data-summary>${decisionSummary(item, assessment)}</div><h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
+    <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
+    ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
+    ${historical ? "" : capturesAndIssues(item) + decisionForm() + assignmentForm(item)}</section>`;
+}
+
+function backup() {
+  return `<section class="cb-card"><h2>Backup and recovery</h2><p class="cb-help">Download the full journal to move or recover this casebook. Preview a backup before restoring it. A restore can extend the current journal. To inspect an unrelated backup, use a fresh browser profile.</p>
+    <div class="cb-controls"><button class="button" data-action="backup">Download casebook backup</button>
+      <label>Preview casebook backup<input type="file" accept=".json,application/json" data-file></label>
+      <button class="button" id="cb-reload" data-action="reload">Load latest saved casebook</button></div>
+    ${
+      preview
+        ? `<div class="cb-block"><strong>Restore preview</strong><p>${preview.book.events.length} events · ${replay(preview.book).length} cases. Current journal has ${book.events.length} events.</p><p class="cb-meta">Last backup event · ${esc(preview.book.events.at(-1)?.at ?? "Empty journal")}</p>
+      ${list(
+        replay(preview.book).map(
+          (item) => esc(item.title) + " · " + esc(item.owner),
+        ),
+        "No cases in this backup.",
+      )}
+      <button class="button" data-action="restore">Confirm restore</button> <button class="button" data-action="cancel">Cancel restore</button></div>`
+        : ""
+    }</section>`;
+}
+
+function render(focus = false) {
+  renderedDay = dateNow();
+  const cases = replay(book);
+  let current = cases.find((item) => item.id === caseId);
+  if (!current) {
+    current = cases[0];
+    caseId = current?.id || "";
+    through = null;
+  }
+  app.innerHTML =
+    intake() +
+    `<div class="cb-grid">${portfolio(cases)}<div>${casePanel(current)}</div></div>` +
+    backup();
+  if (focus) app.querySelector("[data-case-heading]")?.focus();
+}
+
+// A sleeping tab can cross a UTC deadline while an operator has a form open.
+// Update the calculated sections without replacing their in-progress fields.
+function refreshDay() {
+  if (!book || renderedDay === dateNow() || document.hidden) return;
+  const cases = replay(book);
+  const current = cases.find((c) => c.id === caseId);
+  const priorDay = renderedDay;
+  renderedDay = dateNow();
+  const sidebar = app.querySelector("aside");
+  if (sidebar) sidebar.outerHTML = portfolio(cases);
+  const summary = app.querySelector("[data-summary]");
+  if (through === null && current && summary)
+    summary.innerHTML = decisionSummary(current, assess(current));
+  for (const field of app.querySelectorAll('input[type="date"]')) {
+    if (
+      !field.closest("details[open]") &&
+      field.value === priorDay &&
+      field.defaultValue === priorDay
+    ) {
+      field.value = field.defaultValue = renderedDay;
+    }
+  }
+}
+function resume() {
+  if (document.hidden) return;
+  refreshDay();
+  checkTip();
+}
+window.addEventListener("focus", resume);
+window.addEventListener("pageshow", resume);
+document.addEventListener("visibilitychange", resume);
+setInterval(refreshDay, 30000);
+
+function download(text, name, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function act(fn) {
+  if (busy) return;
+  busy = true;
+  app.inert = true;
+  alert.textContent = "";
+  status.textContent = "";
+  try {
+    await fn();
+  } catch (error) {
+    alert.textContent = error.message;
+  } finally {
+    app.inert = false;
+    busy = false;
+  }
+}
+
+function readCommand(formElement) {
+  const fields = new FormData(formElement);
+  const type = formElement.dataset.type;
+  if (type === "open") {
+    const ids = new Set(fields.getAll("baselineId"));
+    const sources = baseline
+      .filter((s) => ids.has(s.id))
+      .map(({ id, title, publisher, url }) => ({ id, title, publisher, url }));
+    for (const row of formElement.querySelectorAll("[data-custom]")) {
+      const val = (name) => row.querySelector(`[name="${name}"]`).value.trim();
+      sources.push({
+        id: "S-" + uuid(),
+        title: val("sourceTitle"),
+        publisher: val("publisher"),
+        url: val("url"),
+      });
+    }
+    return {
+      type,
+      caseId: "C-" + uuid(),
+      actor: fields.get("actor"),
+      title: fields.get("title"),
+      question: fields.get("question"),
+      owner: fields.get("owner"),
+      due: fields.get("due"),
+      maxAge: Number(fields.get("maxAge")),
+      minPublishers: Number(fields.get("minPublishers")),
+      sources,
+    };
+  }
+  const cmd = { ...Object.fromEntries(fields), caseId, type };
+  if (type === "escalate") cmd.issueId = "I-" + uuid();
+  return cmd;
+}
+
+app.addEventListener("submit", (event) => {
+  event.preventDefault();
+  act(async () => {
+    const formElement = event.target;
+    if (through !== null && formElement.dataset.type !== "open")
+      throw Error("Select the current record before saving.");
+    const command = readCommand(formElement);
+    book = await saveCommand(book, command);
+    notifySaved();
+    caseId = command.caseId;
+    through = null;
+    preview = null;
+    render();
+    status.textContent = "Saved to this browser.";
+  });
+});
+
+app.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || busy) return;
+  if (button.dataset.case) {
+    caseId = button.dataset.case;
+    through = null;
+    alert.textContent = "";
+    status.textContent = "";
+    render(true);
+    return;
+  }
+  if (!button.dataset.action) return;
+  const action = button.dataset.action;
+  if (action === "add-source") {
+    const holder = app.querySelector("[data-custom-list]");
+    if (holder.children.length >= 20) {
+      alert.textContent = "A case can include up to 20 sources.";
+      return;
+    }
+    holder.insertAdjacentHTML("beforeend", customSource());
+    holder.lastElementChild.querySelector("input").focus();
+    return;
+  }
+  if (action === "remove-source") {
+    button.closest("[data-custom]").remove();
+    return;
+  }
+  act(async () => {
+    if (action === "backup")
+      download(
+        serializeBook(book),
+        "stable-desk-casebook.json",
+        "application/json",
+      );
+    if (action === "brief")
+      download(brief(book, caseId), caseId + "-handover.txt", "text/plain");
+    if (action === "reload") {
+      book = await readBook();
+      external.hidden = true;
+      through = null;
+      preview = null;
+      render();
+      status.textContent = "Loaded the latest saved journal.";
+    }
+    if (action === "cancel") {
+      preview = null;
+      render();
+    }
+    if (action === "restore" && preview) {
+      book = await restoreBook(preview.expected, preview.book);
+      notifySaved();
+      preview = null;
+      through = null;
+      render();
+      status.textContent = "Casebook restored.";
+    }
+  });
+});
+
+app.addEventListener("change", (event) => {
+  if (event.target.matches("[data-history]")) {
+    through = Number(event.target.value) || null;
+    alert.textContent = "";
+    status.textContent = "";
+    render();
+    app.querySelector("[data-history]").focus();
+    return;
+  }
+  if (!event.target.matches("[data-file]")) return;
+  const file = event.target.files[0];
+  if (!file) return;
+  act(async () => {
+    const expected = book;
+    preview = null;
+    // Any previously previewed backup must become unavailable even if this file fails.
+    render();
+    if (file.size > MAX_BYTES)
+      throw Error("Backup exceeds the casebook size limit.");
+    preview = { expected, book: validateBook(await file.text()) };
+    render();
+    status.textContent =
+      "Backup validated. Inspect the preview before restoring.";
+  });
+});
+
+try {
+  book = await readBook();
+  try {
+    const response = await fetch("./data/baseline.json");
+    if (!response.ok) throw Error();
+    baseline = (await response.json()).sources;
+  } catch {
+    status.textContent =
+      "The public baseline could not load. Saved cases and manual source references are available.";
+  }
+  render();
+} catch (error) {
+  app.textContent = "";
+  alert.textContent =
+    "Casebook could not open. " +
+    error.message +
+    " Keep this browser profile. To recover an exported journal, open the casebook in another browser profile and preview your backup.";
+}

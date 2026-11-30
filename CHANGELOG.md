@@ -17,6 +17,12 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-11-30
+
+- Added the browser-local source casebook for questions that require a documented evidence review across sources. Its journal retains the question, ownership, deadlines, dated observations and diffs, escalation and closure evidence, decision basis, and later reassignment or reopening.
+- Added historical replay, an owner and severity queue, a cited handover and validated portable backups. IndexedDB transactions reject stale writers and protect existing history during restore.
+- The casebook uses a separate store. Existing research-desk exports and source review backups keep their original formats. See the [workflow, scope ledger and migration notes](docs/CASEBOOK.md).
+
 - Added a browser and offline source dependency report, with publisher and source outage scenarios. Workspace text imports now enforce the documented limit in UTF-8 bytes.
 
 ## [4.3.0] - 2026-11-27
@@ -349,7 +355,8 @@ test suite to prove it.
 
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
-[Unreleased]: https://github.com/EauDoon/stable-desk/compare/v4.3.0...HEAD
+[Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.0.0]: docs/CASEBOOK.md
 [4.3.0]: https://github.com/EauDoon/stable-desk/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/EauDoon/stable-desk/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/EauDoon/stable-desk/releases/tag/v4.1.0
