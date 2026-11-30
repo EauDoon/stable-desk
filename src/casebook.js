@@ -1,0 +1,508 @@
+// A portable, offline journal for human source-review cases. Digests detect
+// accidental edits. They do not authenticate the reviewers named on this device.
+import { sha256 } from "./sha256.js";
+
+const FORMAT = "stable-desk-casebook/1";
+export const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_EVENTS = 1500;
+const ROOT = "0".repeat(64);
+const DAY = 86_400_000;
+const today = () => new Date().toISOString().slice(0, 10);
+const byteLength = (text) => new TextEncoder().encode(text).length;
+const person = (text) =>
+  text.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+
+function requireThat(condition, message) {
+  if (!condition) throw new Error(message);
+}
+function fields(value, names) {
+  requireThat(
+    value && typeof value === "object" && !Array.isArray(value),
+    "Expected a record.",
+  );
+  const keys = Object.keys(value);
+  requireThat(
+    keys.length === names.length && names.every((k) => Object.hasOwn(value, k)),
+    "Record has missing or unexpected fields.",
+  );
+}
+function label(value, name, max = 140) {
+  requireThat(
+    typeof value === "string" &&
+      value.trim() &&
+      value === value.trim() &&
+      value.length <= max &&
+      !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value),
+    `Invalid ${name} (limit ${max} characters).`,
+  );
+}
+function id(value, name) {
+  requireThat(
+    typeof value === "string" &&
+      /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(value),
+    `Invalid ${name} ID.`,
+  );
+}
+function day(value) {
+  requireThat(
+    typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value,
+    "Use a valid ISO calendar day.",
+  );
+  return value;
+}
+function instant(value) {
+  requireThat(
+    typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString() === value,
+    "Invalid event timestamp.",
+  );
+}
+function choice(value, choices, name) {
+  requireThat(choices.includes(value), `Unknown ${name}.`);
+}
+function sourceURL(source) {
+  label(source.url, "source URL", 1500);
+  let url;
+  try {
+    url = new URL(source.url);
+  } catch {
+    throw new Error("Invalid source URL.");
+  }
+  requireThat(
+    url.protocol === "https:" && !url.username && !url.password,
+    "Use an HTTPS source URL without credentials.",
+  );
+  url.hash = "";
+  return url;
+}
+function canonical(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (value && typeof value === "object")
+    return (
+      "{" +
+      Object.keys(value)
+        .sort()
+        .map((k) => JSON.stringify(k) + ":" + canonical(value[k]))
+        .join(",") +
+      "}"
+    );
+  return JSON.stringify(value);
+}
+export function emptyBook() {
+  return { format: FORMAT, events: [] };
+}
+export const serializeBook = (book) => JSON.stringify(book);
+
+export function assess(item, on = today()) {
+  day(on);
+  const blockers = [],
+    publishers = new Set(),
+    hosts = new Set();
+  const coverage = item.sources.map((source) => {
+    const latest =
+      item.captures.findLast((c) => c.sourceId === source.id) ?? null;
+    const age = latest
+      ? (Date.parse(on) - Date.parse(latest.observed)) / DAY
+      : null;
+    let condition = latest?.stance ?? "missing";
+    if (age !== null && (age > item.maxAge || age < 0)) condition = "stale";
+    if (condition !== "supports") blockers.push(`${source.id}: ${condition}`);
+    else {
+      publishers.add(person(source.publisher));
+      hosts.add(
+        new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""),
+      );
+    }
+    return { source, latest, condition };
+  });
+  const minimum = item.minPublishers;
+  if (publishers.size < minimum || hosts.size < minimum)
+    blockers.push(
+      `Needs ${minimum} distinct supporting publisher label(s) and host(s).`,
+    );
+  for (const issue of item.issues.filter((i) => !i.resolution))
+    blockers.push(`Open escalation: ${issue.issueId}`);
+  const decision = item.decisions.at(-1);
+  let status = "unreviewed";
+  if (decision) {
+    if (
+      item.lastBasis > decision.seq ||
+      (decision.disposition === "accept" && blockers.length)
+    )
+      status = "reopened";
+    else status = decision.disposition === "hold" ? "held" : "current";
+  }
+  return { blockers, coverage, status };
+}
+
+const schema = {
+  open: ["title", "question", "owner", "due", "maxAge", "sources"],
+  capture: ["sourceId", "observed", "locator", "excerpt", "stance"],
+  escalate: ["issueId", "sourceId", "severity", "owner", "due", "reason"],
+  resolve: ["issueId", "reason"],
+  decide: ["disposition", "reason"],
+  reschedule: ["owner", "due", "reason"],
+};
+
+function apply(cases, event) {
+  const { command: c, seq, at } = event;
+  const when = at.slice(0, 10);
+  requireThat(
+    c && Object.hasOwn(schema, c.type),
+    "Unknown casebook operation.",
+  );
+  const extra =
+    c.type === "open" && Object.hasOwn(c, "minPublishers")
+      ? ["minPublishers"]
+      : [];
+  fields(c, ["type", "caseId", "actor", ...schema[c.type], ...extra]);
+  id(c.caseId, "case");
+  label(c.actor, "reviewer", 80);
+  const item = cases.get(c.caseId);
+  const record = { ...c, seq, at };
+  if (c.type === "open") {
+    requireThat(
+      !item && cases.size < 100,
+      "Case already exists or case limit reached.",
+    );
+    label(c.title, "title");
+    label(c.question, "research question", 1000);
+    label(c.owner, "case owner", 80);
+    requireThat(day(c.due) >= when, "Case deadline precedes registration.");
+    requireThat(
+      Number.isInteger(c.maxAge) && c.maxAge >= 1 && c.maxAge <= 365,
+      "Evidence age must be 1–365 days.",
+    );
+    requireThat(
+      Array.isArray(c.sources) &&
+        c.sources.length > 0 &&
+        c.sources.length <= 20,
+      "Choose 1–20 sources.",
+    );
+    const minimum = Object.hasOwn(c, "minPublishers") ? c.minPublishers : 2;
+    requireThat(
+      Number.isInteger(minimum) && minimum >= 1 && minimum <= 20,
+      "Minimum publishers must be 1–20.",
+    );
+    const ids = new Set(),
+      urls = new Set();
+    for (const s of c.sources) {
+      fields(s, ["id", "title", "publisher", "url"]);
+      id(s.id, "source");
+      label(s.title, "source title", 400);
+      label(s.publisher, "publisher");
+      const url = sourceURL(s).href;
+      requireThat(
+        !ids.has(s.id) && !urls.has(url),
+        "Duplicate source ID or URL.",
+      );
+      ids.add(s.id);
+      urls.add(url);
+    }
+    requireThat(
+      minimum <= new Set(c.sources.map((s) => person(s.publisher))).size &&
+        minimum <=
+          new Set(
+            c.sources.map((s) =>
+              new URL(s.url).hostname.toLowerCase().replace(/^www\./, ""),
+            ),
+          ).size,
+      "The source list cannot meet the chosen publisher and host minimum.",
+    );
+    cases.set(c.caseId, {
+      ...record,
+      minPublishers: minimum,
+      id: c.caseId,
+      captures: [],
+      issues: [],
+      decisions: [],
+      assignments: [],
+      lastBasis: seq,
+    });
+    return;
+  }
+  requireThat(item, "Unknown case.");
+  if (Object.hasOwn(c, "sourceId")) {
+    requireThat(
+      item.sources.some((s) => s.id === c.sourceId),
+      "Source is outside the case scope.",
+    );
+  }
+  if (Object.hasOwn(c, "reason")) label(c.reason, "rationale", 2500);
+  if (c.type === "capture") {
+    requireThat(
+      day(c.observed) <= when,
+      "An observation cannot be in the future.",
+    );
+    choice(c.stance, ["supports", "contradicts", "unclear"], "evidence stance");
+    label(c.locator, "source locator", 400);
+    label(c.excerpt, "observation text", 4000);
+    const latest = item.captures.findLast((row) => row.sourceId === c.sourceId);
+    requireThat(
+      !latest || c.observed >= latest.observed,
+      "Observation predates the last observation for this source.",
+    );
+    requireThat(
+      !latest ||
+        ["observed", "locator", "excerpt", "stance"].some(
+          (k) => latest[k] !== c[k],
+        ),
+      "Observation duplicates the latest entry.",
+    );
+    item.captures.push(record);
+  } else if (c.type === "escalate") {
+    id(c.issueId, "escalation");
+    requireThat(
+      !item.issues.some((i) => i.issueId === c.issueId),
+      "Escalation ID already exists.",
+    );
+    choice(c.severity, ["normal", "high", "critical"], "severity");
+    label(c.owner, "escalation owner", 80);
+    requireThat(
+      day(c.due) >= when,
+      "Escalation deadline precedes registration.",
+    );
+    item.issues.push({ ...record, resolution: null });
+  } else if (c.type === "resolve") {
+    const issue = item.issues.find((i) => i.issueId === c.issueId);
+    requireThat(issue && !issue.resolution, "No open escalation with this ID.");
+    requireThat(
+      person(c.actor) !== person(issue.actor),
+      "Resolution requires a reviewer other than the escalator.",
+    );
+    const capture = item.captures.findLast(
+      (row) => row.sourceId === issue.sourceId,
+    );
+    requireThat(
+      capture &&
+        capture.seq > issue.seq &&
+        capture.observed >= issue.at.slice(0, 10),
+      "Record follow-up evidence for the escalated source first.",
+    );
+    issue.resolution = { ...record, evidenceSeq: capture.seq };
+  } else if (c.type === "reschedule") {
+    label(c.owner, "case owner", 80);
+    requireThat(
+      day(c.due) >= when,
+      "New review deadline precedes reassignment.",
+    );
+    requireThat(
+      person(c.owner) !== person(item.owner) || c.due !== item.due,
+      "Change the owner or review date.",
+    );
+    item.assignments.push({
+      ...record,
+      previousOwner: item.owner,
+      previousDue: item.due,
+    });
+    item.owner = c.owner;
+    item.due = c.due;
+  } else if (c.type === "decide") {
+    choice(c.disposition, ["accept", "hold"], "disposition");
+    const result = assess(item, when);
+    if (c.disposition === "accept") {
+      requireThat(!result.blockers.length, result.blockers.join(" "));
+      const authors = [
+        item.owner,
+        ...result.coverage.map((r) => r.latest.actor),
+      ].map(person);
+      requireThat(
+        !authors.includes(person(c.actor)),
+        "Acceptance requires a reviewer other than the case owner and current evidence authors.",
+      );
+    }
+    item.decisions.push({
+      ...record,
+      basis: result.coverage.map((r) => ({
+        sourceId: r.source.id,
+        seq: r.latest?.seq ?? null,
+      })),
+      blockers: result.blockers,
+    });
+    return;
+  }
+  item.lastBasis = seq;
+}
+
+function project(book, through) {
+  fields(book, ["format", "events"]);
+  requireThat(
+    book.format === FORMAT &&
+      Array.isArray(book.events) &&
+      book.events.length <= MAX_EVENTS,
+    "Unsupported or oversized casebook.",
+  );
+  requireThat(
+    Number.isSafeInteger(through) &&
+      through >= 0 &&
+      through <= book.events.length,
+    "Invalid historical revision.",
+  );
+  const cases = new Map();
+  let previous = ROOT,
+    lastAt = "";
+  for (let i = 0; i < through; i++) {
+    const e = book.events[i];
+    fields(e, ["seq", "at", "previous", "command", "hash"]);
+    instant(e.at);
+    requireThat(
+      e.seq === i + 1 && e.at >= lastAt && e.previous === previous,
+      "Casebook event sequence is broken.",
+    );
+    apply(cases, e);
+    const digest = sha256(
+      canonical({
+        seq: e.seq,
+        at: e.at,
+        previous: e.previous,
+        command: e.command,
+      }),
+    );
+    requireThat(e.hash === digest, "Casebook digest mismatch.");
+    previous = digest;
+    lastAt = e.at;
+  }
+  return cases;
+}
+export function replay(book, through = book.events.length) {
+  return [...project(book, through).values()];
+}
+export function validateBook(raw) {
+  requireThat(
+    typeof raw === "string" && byteLength(raw) <= MAX_BYTES,
+    "Casebook exceeds the backup size limit.",
+  );
+  const book = JSON.parse(raw);
+  replay(book, book?.events?.length);
+  return book;
+}
+export function append(book, command, at = new Date().toISOString()) {
+  const cases = project(book, book.events.length);
+  requireThat(book.events.length < MAX_EVENTS, "Casebook event limit reached.");
+  instant(at);
+  const last = book.events.at(-1);
+  requireThat(
+    !last || at >= last.at,
+    "Clock precedes the last recorded event.",
+  );
+  const event = {
+    seq: book.events.length + 1,
+    at,
+    previous: last?.hash ?? ROOT,
+    command: structuredClone(command),
+  };
+  apply(cases, event);
+  const next = {
+    format: FORMAT,
+    events: [...book.events, { ...event, hash: sha256(canonical(event)) }],
+  };
+  requireThat(
+    byteLength(serializeBook(next)) <= MAX_BYTES,
+    "Casebook size limit reached.",
+  );
+  return next;
+}
+export function changes(item, sourceId) {
+  const captures = item.captures.filter((c) => c.sourceId === sourceId);
+  return captures.slice(1).map((after, i) => {
+    const before = captures[i];
+    return {
+      before,
+      after,
+      fields: ["observed", "locator", "excerpt", "stance"].filter(
+        (k) => before[k] !== after[k],
+      ),
+    };
+  });
+}
+export function queue(book, on = today()) {
+  day(on);
+  const rows = [];
+  for (const item of replay(book)) {
+    const common = { caseId: item.id, title: item.title };
+    for (const issue of item.issues.filter((i) => !i.resolution))
+      rows.push({
+        ...common,
+        owner: issue.owner,
+        due: issue.due,
+        reason: `${issue.severity} escalation ${issue.issueId}: ${issue.reason}`,
+        priority:
+          issue.severity === "critical" ? 0 : issue.severity === "high" ? 1 : 2,
+      });
+    const result = assess(item, on);
+    if (result.status !== "current" || item.due <= on)
+      rows.push({
+        ...common,
+        owner: item.owner,
+        due: item.due,
+        reason: [result.status, ...result.blockers].join(" · "),
+        priority: item.due <= on ? 2 : 3,
+      });
+  }
+  return rows.sort(
+    (a, b) =>
+      a.priority - b.priority ||
+      a.due.localeCompare(b.due) ||
+      a.caseId.localeCompare(b.caseId),
+  );
+}
+export function brief(book, caseId, on = today()) {
+  const item = replay(book).find((c) => c.id === caseId);
+  requireThat(item, "Unknown case.");
+  const result = assess(item, on);
+  const lines = [
+    item.title,
+    item.question,
+    `Case ${item.id} · ${result.status} on ${on}`,
+    `Owner: ${item.owner} · due ${item.due} · evidence window ${item.maxAge} days · minimum publishers and hosts ${item.minPublishers}`,
+    `Journal through event ${book.events.length}: ${book.events.at(-1)?.hash}`,
+    "",
+    "Source coverage",
+  ];
+  for (const { source, latest, condition } of result.coverage) {
+    lines.push(
+      `${source.id} · ${source.publisher} · ${source.title} · ${condition}`,
+      source.url,
+    );
+    if (latest)
+      lines.push(
+        `#${latest.seq} · observed ${latest.observed} · ${latest.actor} · ${latest.locator}`,
+        latest.excerpt,
+      );
+  }
+  lines.push(
+    "",
+    "Open review requirements",
+    ...(result.blockers.length ? result.blockers : ["None"]),
+  );
+  lines.push("", "Escalations");
+  for (const issue of item.issues) {
+    lines.push(
+      `${issue.issueId} · ${issue.sourceId} · ${issue.severity} · assigned to ${issue.owner} · due ${issue.due} · raised by ${issue.actor}: ${issue.reason}`,
+    );
+    if (issue.resolution)
+      lines.push(
+        `Resolved by ${issue.resolution.actor} against evidence #${issue.resolution.evidenceSeq}: ${issue.resolution.reason}`,
+      );
+  }
+  if (item.assignments.length) {
+    lines.push("", "Assignment history");
+    for (const a of item.assignments)
+      lines.push(
+        `#${a.seq} · ${a.previousOwner} (${a.previousDue}) → ${a.owner} (${a.due}) · ${a.actor}: ${a.reason}`,
+      );
+  }
+  lines.push("", "Decision history");
+  for (const d of item.decisions)
+    lines.push(
+      `#${d.seq} · ${d.at} · ${d.actor} · ${d.disposition}: ${d.reason}`,
+      `Evidence basis: ${d.basis.map((b) => b.sourceId + "@" + (b.seq ?? "missing")).join(", ")}`,
+      ...d.blockers,
+    );
+  return lines.join("\n") + "\n";
+}
