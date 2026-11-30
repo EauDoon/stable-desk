@@ -1,6 +1,7 @@
 // A portable, offline journal for human source-review cases. Digests detect
 // accidental edits. They do not authenticate the reviewers named on this device.
 import { sha256 } from "./sha256.js";
+import { openDispute, closeDispute } from "./dispute.js";
 
 const FORMAT = "stable-desk-casebook/1";
 const RECEIPT_FORMAT = "stable-desk-casebook/2";
@@ -155,6 +156,8 @@ export function assess(item, on = today()) {
     );
   for (const issue of item.issues.filter((i) => !i.resolution))
     blockers.push(`Open escalation: ${issue.issueId}`);
+  for (const dispute of item.disputes.filter((d) => !d.resolution))
+    blockers.push(`Open disputed branch: ${dispute.incomingTip}`);
   const decision = item.decisions.at(-1);
   let status = "unreviewed";
   if (decision) {
@@ -176,12 +179,21 @@ const schema = {
   decide: ["disposition", "reason"],
   reschedule: ["owner", "due", "reason"],
   replace: ["sourceId", "source", "reason"],
+  dispute: ["reason", "common", "localTip", "incomingTip", "incomingRaw"],
+  adjudicate: [
+    "reason",
+    "incomingTip",
+    "outcome",
+    "localRef",
+    "incomingRef",
+    "followUp",
+  ],
 };
 
 // The local event timestamp orders this browser's journal. A portable receipt
 // also carries the source review time used for decisions and historical views.
 export const eventTime = (event) => event.recordedAt ?? event.at;
-function apply(cases, event) {
+function apply(cases, event, history, budget, depth, scopes) {
   const { command: c, seq } = event;
   const at = eventTime(event);
   const when = at.slice(0, 10);
@@ -239,6 +251,7 @@ function apply(cases, event) {
       decisions: [],
       assignments: [],
       replacements: [],
+      disputes: [],
       lastBasis: seq,
       lastEventAt: at,
     });
@@ -335,6 +348,19 @@ function apply(cases, event) {
     }
     item.sources = nextScope;
     item.replacements.push({ ...record, previousSource, transferredIssues });
+  } else if (c.type === "dispute" || c.type === "adjudicate") {
+    const scoped = scopedPrefix(history, item.id, seq - 1, scopes);
+    charge(budget, scoped.events.length);
+    if (c.type === "dispute") {
+      openDispute(
+        item,
+        record,
+        scoped,
+        (incoming) =>
+          project(incoming, incoming.events.length, budget, depth + 1),
+        MAX_BYTES,
+      );
+    } else closeDispute(item, record, scoped, person);
   } else if (c.type === "reschedule") {
     label(c.owner, "case owner", 80);
     requireThat(
@@ -379,7 +405,18 @@ function apply(cases, event) {
   item.lastBasis = seq;
 }
 
-function project(book, through) {
+// Bound nested branch proofs as well as stored bytes. The same budget is used
+// when appending and reopening, so a successful save can always be replayed.
+const replayBudget = () => ({ remaining: 25000 });
+function charge(budget, work) {
+  budget.remaining -= work;
+  requireThat(
+    budget.remaining >= 0,
+    "Fork archive replay exceeds the verification work limit.",
+  );
+}
+function project(book, through, budget = replayBudget(), depth = 0) {
+  requireThat(depth <= 4, "Fork archive nesting exceeds four levels.");
   fields(book, ["format", "events"]);
   requireThat(
     [FORMAT, RECEIPT_FORMAT].includes(book.format) &&
@@ -393,7 +430,9 @@ function project(book, through) {
       through <= book.events.length,
     "Invalid historical revision.",
   );
-  const cases = new Map();
+  charge(budget, through);
+  const cases = new Map(),
+    scopes = new Map();
   let previous = ROOT,
     lastAt = "";
   for (let i = 0; i < through; i++) {
@@ -420,7 +459,7 @@ function project(book, through) {
       e.seq === i + 1 && e.at >= lastAt && e.previous === previous,
       "Casebook event sequence is broken.",
     );
-    apply(cases, e);
+    apply(cases, e, book.events, budget, depth, scopes);
     const { hash, ...body } = e;
     requireThat(hash === sha256(canonical(body)), "Casebook digest mismatch.");
     previous = hash;
@@ -455,19 +494,32 @@ function writeEvent(events, body) {
 // of the source journal's positions, receipt times or sibling tips carry over.
 export function caseJournal(book, caseId) {
   project(book, book.events.length);
-  const scoped = emptyBook();
-  for (const entry of book.events) {
+  return scopedPrefix(book.events, caseId, book.events.length);
+}
+function scopedPrefix(history, caseId, through, scopes) {
+  // A case may carry several recorded forks. Reuse the case-local chain
+  // within one replay instead of hashing the full prefix for every dispute.
+  const cursor = scopes?.get(caseId) ?? { through: 0, journal: emptyBook() };
+  const scoped = cursor.journal;
+  for (let i = cursor.through; i < through; i++) {
+    const entry = history[i];
     if (entry.command.caseId === caseId)
       writeEvent(scoped.events, {
         at: eventTime(entry),
         command: structuredClone(entry.command),
       });
   }
-  return scoped;
+  if (!scopes) return scoped;
+  cursor.through = through;
+  scopes.set(caseId, cursor);
+  return { format: scoped.format, events: [...scoped.events] };
 }
 
 function appendBatch(book, records, receivedAt) {
-  const cases = project(book, book.events.length);
+  const budget = replayBudget(),
+    scopes = new Map();
+  const cases = project(book, book.events.length, budget);
+  charge(budget, records.length);
   requireThat(
     book.events.length + records.length <= MAX_EVENTS,
     "Casebook event limit reached.",
@@ -492,7 +544,7 @@ function appendBatch(book, records, receivedAt) {
       format = RECEIPT_FORMAT;
     }
     const event = writeEvent(events, body);
-    apply(cases, event);
+    apply(cases, event, events, budget, 0, scopes);
   }
   const next = { format, events };
   requireThat(
@@ -621,6 +673,38 @@ export function brief(book, caseId, on = today()) {
       lines.push(
         `#${a.seq} · ${a.previousOwner} (${a.previousDue}) → ${a.owner} (${a.due}) · ${a.actor}: ${a.reason}`,
       );
+  }
+  if (item.disputes.length) {
+    lines.push("", "Contested branch reviews");
+    for (const dispute of item.disputes) {
+      lines.push(
+        `#${dispute.seq} · ${dispute.actor} · ${dispute.at} · ${dispute.reason}`,
+        `Common case events: ${dispute.common} · local tip ${dispute.localTip} · peer tip ${dispute.incomingTip}`,
+      );
+      const resolution = dispute.resolution;
+      if (!resolution) {
+        lines.push("Open dispute");
+        continue;
+      }
+      lines.push(
+        `${resolution.outcome} · ${resolution.actor} · ${resolution.at}: ${resolution.reason}`,
+      );
+      for (const [name, journal, ref] of [
+        ["Local", dispute.localJournal, resolution.localRef],
+        ["Peer", dispute.incomingJournal, resolution.incomingRef],
+      ]) {
+        const cited = journal.events[ref - 1],
+          command = cited.command;
+        lines.push(
+          `${name} #${ref} · ${cited.hash} · ${cited.at} · ${command.actor} · ${command.type}`,
+          command.excerpt ?? command.reason ?? command.title ?? "",
+        );
+      }
+      if (resolution.followUpHash)
+        lines.push(
+          `Follow-up case event #${resolution.followUp} · ${resolution.followUpHash}`,
+        );
+    }
   }
   lines.push("", "Decision history");
   for (const d of item.decisions)

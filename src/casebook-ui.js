@@ -18,9 +18,19 @@ import {
 import {
   importCase,
   readBook,
+  registerDispute,
   restoreBook,
   saveCommand,
 } from "./casebook-store.js";
+import {
+  archiveReader,
+  disputeDetail,
+  disputeLedger,
+  registration,
+  resolutionCitations,
+  updateArchive,
+  updateOutcome,
+} from "./casebook-dispute-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -384,6 +394,7 @@ function casePanel(current) {
     <div data-summary>${decisionSummary(item, assessment)}</div><h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
+    ${disputeLedger(item)}
     ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
     ${historical ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
 }
@@ -396,7 +407,7 @@ const packageOutcomes = {
   fork: "Case histories diverge",
 };
 
-function forkDetails(result, pack) {
+function firstConflict(result, pack) {
   const index = result.common;
   const local = book.events.filter(
     (event) => event.command.caseId === result.caseId,
@@ -408,12 +419,24 @@ function forkDetails(result, pack) {
     summary,
   ) => `<p><strong>${label}</strong> · ${esc(summary.type)} · ${esc(summary.actor)} · ${esc(summary.at)}</p>
     <pre class="cb-snapshot">${esc(JSON.stringify(event.command, null, 2))}</pre>`;
+  return (
+    entry("Local", local, result.localNext) +
+    entry("Incoming", incoming, result.incomingNext)
+  );
+}
+
+function forkDetails(result) {
   const fields = result.differences.map(
     (diff) =>
       `<strong>${esc(diff.field)}</strong><p class="cb-snapshot">Local · ${esc(diff.local)}</p><p class="cb-snapshot">Incoming · ${esc(diff.incoming)}</p>`,
   );
-  return `<p>First differing case event #${index + 1}</p>${list(fields, "The event records differ.")}
-    ${section("Inspect conflicting records", entry("Local", local, result.localNext) + entry("Incoming", incoming, result.incomingNext))}`;
+  const item = replay(book).find((c) => c.id === result.caseId);
+  const alreadyRegistered = item.disputes.some(
+    (d) => d.incomingTip === result.tip,
+  );
+  return `<p>First differing case event #${result.common + 1}</p>${list(fields, "The event records differ.")}
+    <details data-first-conflict><summary>Inspect conflicting records</summary><div></div></details>
+    ${through === null ? registration(result, alreadyRegistered) : "<p>Return to the current case record to register a dispute.</p>"}`;
 }
 
 function caseImport() {
@@ -429,7 +452,7 @@ function caseImport() {
       <p>Decisions · ${esc(result.decisions)}. Source replacements · ${esc(result.replacements)}. Open escalations · ${esc(result.openEscalations)}.</p>
       <p class="cb-meta">Package digest · ${esc(result.tip)}</p>
       ${result.problem ? `<p><strong>Import unavailable</strong> · ${esc(result.problem)}</p>` : ""}
-      ${result.status === "fork" ? forkDetails(result, pack) : ""}
+      ${result.status === "fork" ? forkDetails(result) : ""}
       ${
         canImport
           ? `<p>Confirm to add ${counted(result.additions, "event")} to this case.</p>
@@ -582,10 +605,103 @@ function readCommand(formElement) {
       },
     };
   }
+  if (type === "adjudicate") {
+    return {
+      type,
+      caseId,
+      incomingTip: fields.get("incomingTip"),
+      actor: fields.get("actor"),
+      reason: fields.get("reason"),
+      outcome: fields.get("outcome"),
+      localRef: Number(fields.get("localRef")),
+      incomingRef: Number(fields.get("incomingRef")),
+      followUp: fields.get("followUp") ? Number(fields.get("followUp")) : null,
+    };
+  }
   const cmd = { ...Object.fromEntries(fields), caseId, type };
   if (type === "escalate") cmd.issueId = "I-" + uuid();
   return cmd;
 }
+
+function shownDispute(element) {
+  const tip = element.closest("details[data-dispute]")?.dataset.dispute;
+  return displayedCase?.disputes.find((d) => d.incomingTip === tip);
+}
+
+app.addEventListener(
+  "toggle",
+  (event) => {
+    const node = event.target;
+    if (!app.contains(node)) return;
+    if (node.matches("details[data-first-conflict]")) {
+      const holder = node.querySelector(":scope > div");
+      if (!node.open) holder.replaceChildren();
+      else if (preview?.kind === "case")
+        holder.innerHTML = firstConflict(preview.result, preview.pack);
+      return;
+    }
+    if (node.matches("details[data-dispute]") && node.open) {
+      const holder = node.querySelector(":scope > div");
+      if (!holder.hasChildNodes()) {
+        const dispute = shownDispute(node);
+        const history = book.events.filter(
+          (e) =>
+            e.command.caseId === displayedCase.id &&
+            (through === null || e.seq <= through),
+        );
+        holder.innerHTML = disputeDetail(
+          displayedCase,
+          dispute,
+          history,
+          through !== null,
+        );
+      }
+    }
+    if (node.matches("details[data-resolution-citations]")) {
+      const holder = node.querySelector(":scope > div");
+      if (!node.open) {
+        holder.replaceChildren();
+        return;
+      }
+      const d = shownDispute(node);
+      const history = book.events.filter(
+        (e) =>
+          e.command.caseId === displayedCase.id &&
+          (through === null || e.seq <= through),
+      );
+      holder.innerHTML = resolutionCitations(d, history);
+      return;
+    }
+    if (
+      !node.matches(
+        "details[data-preview-branches], details[data-archived-branches]",
+      )
+    )
+      return;
+    const holder = node.querySelector(":scope > div");
+    if (!node.open) {
+      holder.replaceChildren();
+      return;
+    }
+    if (node.matches("[data-preview-branches]") && preview?.kind === "case") {
+      const local = exportCase(preview.expected, preview.result.caseId);
+      holder.innerHTML = archiveReader(
+        local.journal,
+        preview.pack.journal,
+        preview.result.common,
+      );
+    } else {
+      const d = shownDispute(node);
+      if (d)
+        holder.innerHTML = archiveReader(
+          d.localJournal,
+          d.incomingJournal,
+          d.common,
+        );
+    }
+  },
+  true,
+);
 
 // Materialize an inspected decision's exact passages only while expanded.
 // A long journal can cite the same excerpt in hundreds of distinct decisions.
@@ -631,6 +747,28 @@ app.addEventListener("submit", (event) => {
   event.preventDefault();
   act(async () => {
     const formElement = event.target;
+    if (formElement.matches("[data-dispute-register]")) {
+      if (
+        through !== null ||
+        preview?.kind !== "case" ||
+        preview.result.status !== "fork"
+      )
+        return;
+      const fields = new FormData(formElement);
+      book = await registerDispute(preview.expected, preview.pack, {
+        actor: fields.get("actor"),
+        reason: fields.get("reason"),
+        raw: preview.raw,
+      });
+      caseId = preview.result.caseId;
+      through = null;
+      preview = null;
+      notifySaved();
+      render();
+      status.textContent =
+        "Dispute registered. Both source histories are available in the case.";
+      return;
+    }
     if (through !== null && formElement.dataset.type !== "open")
       throw Error("Select the current record before saving.");
     const command = readCommand(formElement);
@@ -672,6 +810,28 @@ app.addEventListener("click", (event) => {
     return;
   }
   act(async () => {
+    if (action === "download-branch") {
+      const d = shownDispute(button);
+      if (!d) return;
+      const incoming = button.dataset.side === "incoming";
+      const raw = incoming
+        ? d.incomingRaw
+        : JSON.stringify({
+            format: "stable-desk-case/1",
+            caseId: displayedCase.id,
+            journal: d.localJournal,
+          });
+      download(
+        raw,
+        displayedCase.id +
+          "-" +
+          button.dataset.side +
+          "-" +
+          d.incomingTip.slice(0, 12) +
+          ".json",
+        "application/json",
+      );
+    }
     if (action === "backup")
       download(
         serializeBook(book),
@@ -722,6 +882,22 @@ app.addEventListener("click", (event) => {
 });
 
 app.addEventListener("change", (event) => {
+  const field = event.target;
+  if (field.matches('[data-type="adjudicate"] [name="outcome"]')) {
+    updateOutcome(field);
+    return;
+  }
+  if (field.matches("[data-archive-event]")) {
+    const d = shownDispute(field);
+    if (d) updateArchive(field, d.localJournal, d.incomingJournal);
+    else if (preview?.kind === "case")
+      updateArchive(
+        field,
+        exportCase(preview.expected, preview.result.caseId).journal,
+        preview.pack.journal,
+      );
+    return;
+  }
   if (event.target.matches("[data-history]")) {
     through = Number(event.target.value) || null;
     alert.textContent = "";
@@ -751,13 +927,19 @@ app.addEventListener("change", (event) => {
           ? "File exceeds the case package size limit."
           : "Backup exceeds the casebook size limit.",
       );
-    const raw = await file.text();
+    // Reject non-UTF-8 and preserve input exactly for an archived peer file.
+    const raw = packageFile
+      ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+          await file.arrayBuffer(),
+        )
+      : await file.text();
     if (packageFile) {
       const pack = parseCasePackage(raw);
       preview = {
         kind: "case",
         expected,
         pack,
+        raw,
         result: previewCase(expected, pack),
       };
       status.textContent =
