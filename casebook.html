@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#193d32" />
+    <meta
+      name="description"
+      content="A browser-local casebook for source evidence, escalations, and review decisions."
+    />
+    <title>Review casebook · Stable Desk</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/casebook.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#case-main">Skip to casebook</a>
+    <header class="cb-header">
+      <div>
+        <a class="brand" href="./">Stable Desk</a>
+        <nav aria-label="Workspace navigation">
+          <a href="./">Research desk</a
+          ><a href="./review.html">Source review</a>
+        </nav>
+      </div>
+    </header>
+    <main id="case-main" class="cb-page">
+      <div class="cb-title">
+        <h1>Review casebook</h1>
+        <p>
+          Track a research question from its source checks through review and
+          sign-off. Each saved step stays in this browser.
+        </p>
+      </div>
+      <div id="cb-alert" role="alert"></div>
+      <div id="cb-status" role="status"></div>
+      <div id="cb-external" class="cb-block" aria-live="polite" hidden>
+        Another tab changed the journal. Keep any draft text you need, then
+        <a href="#cb-reload">load the latest saved casebook</a>.
+      </div>
+      <div id="cb-app"><p>Opening casebook…</p></div>
+      <noscript
+        >The local casebook needs JavaScript. You can still read the
+        <a href="./data/baseline.json">public baseline</a>.</noscript
+      >
+    </main>
+    <script type="module" src="./src/casebook-ui.js"></script>
+  </body>
+</html>

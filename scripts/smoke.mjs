@@ -137,6 +137,10 @@ try {
     await page
       .getByRole("link", { name: "Source review →" })
       .waitFor();
+    await page.getByRole("link", { name: "Review casebook" }).click();
+    await page.getByRole("button", { name: "Download casebook backup" }).waitFor();
+    assert.equal(await page.locator("#cb-alert").innerText(), "");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     report.checks.push({
       viewport: name,
       allViews: true,
@@ -144,6 +148,7 @@ try {
       revisionCommit: true,
       reloadPersistence: true,
       reviewOpensWithoutAccount: true,
+      casebookOpensFromDesk: true,
     });
     await context.close();
   }

@@ -1,0 +1,76 @@
+// IndexedDB serializes read/write transactions across every tab on the origin.
+// Compare and append in a single transaction. Failed writes leave the prior
+// journal intact; a stale reader must explicitly reload before retrying.
+import { append, emptyBook, serializeBook, validateBook } from "./casebook.js";
+
+const DB = "stable-desk-source-casebook";
+const TABLE = "journals";
+const KEY = "active";
+function connect() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(TABLE);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+async function access(update) {
+  const db = await connect();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(TABLE, update ? "readwrite" : "readonly");
+      const store = tx.objectStore(TABLE);
+      const get = store.get(KEY);
+      let result, failure;
+      get.onsuccess = () => {
+        try {
+          const book =
+            get.result === undefined ? emptyBook() : validateBook(get.result);
+          result = update ? update(book) : book;
+          if (update) store.put(serializeBook(result), KEY);
+        } catch (error) {
+          failure = error;
+          tx.abort();
+        }
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () =>
+        reject(
+          failure ??
+            tx.error ??
+            new Error("Casebook transaction was interrupted."),
+        );
+    });
+  } finally {
+    db.close();
+  }
+}
+const tip = (book) => book.events.at(-1)?.hash ?? null;
+function compare(current, expected) {
+  if (
+    tip(current) !== tip(expected) ||
+    current.events.length !== expected.events.length
+  )
+    throw new Error(
+      "The saved casebook changed. Reload the latest journal before retrying.",
+    );
+}
+export const readBook = () => access();
+export function saveCommand(expected, command) {
+  return access((current) => {
+    compare(current, expected);
+    return append(current, command);
+  });
+}
+export function restoreBook(expected, replacement) {
+  return access((current) => {
+    compare(current, expected);
+    const incoming = validateBook(serializeBook(replacement));
+    const count = current.events.length;
+    if (count && incoming.events[count - 1]?.hash !== tip(current))
+      throw new Error(
+        "Restore would discard or replace existing case history. Use an empty browser profile for this backup.",
+      );
+    return incoming;
+  });
+}
