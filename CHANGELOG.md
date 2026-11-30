@@ -17,6 +17,16 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-11-30
+
+### Added
+
+- Reviewers can replace a source after inspecting its evidence, decision and escalation impact. The case reopens, the successor starts with missing coverage, and past decisions retain their original references. Open escalations follow successive moves until a reviewer resolves them with evidence from the current reference.
+
+### Fixed
+
+- Decision handovers now include the exact historical passages cited in decisions and escalation closures. Earlier handovers showed the latest source text and a revision number for the old passage.
+
 ## [5.0.0] - 2026-11-30
 
 ### Added
@@ -358,6 +368,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.1.0]: docs/CASEBOOK.md#replace-a-source-that-moved
 [5.0.0]: docs/CASEBOOK.md
 [4.3.0]: https://github.com/EauDoon/stable-desk/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/EauDoon/stable-desk/compare/v4.1.0...v4.2.0

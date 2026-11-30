@@ -20,6 +20,7 @@ let book;
 let baseline = [];
 let caseId = "";
 let through = null;
+let displayedCase;
 let preview = null;
 let busy = false;
 let renderedDay;
@@ -131,10 +132,81 @@ function portfolio(cases) {
   )}</section></aside>`;
 }
 
-function sourceSelect(item) {
-  return `<label>Source<select required name="sourceId">${item.sources
+function sourceSelect(item, label = "Source") {
+  return `<label>${esc(label)}<select required name="sourceId">${item.sources
     .map((s) => option(s.id, s.publisher + " · " + s.title))
     .join("")}</select></label>`;
+}
+
+function sourceReference(source) {
+  return `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a> · ${esc(source.publisher)} <span class="cb-meta">(${esc(source.id)})</span>`;
+}
+
+function captureRecord(capture) {
+  return `<p class="cb-snapshot">${esc(capture.excerpt)}</p><p class="cb-meta">Event #${esc(capture.seq)} · observed ${esc(capture.observed)} · ${esc(capture.locator)} · ${esc(capture.stance)} · recorded by ${esc(capture.actor)}</p>`;
+}
+
+function counted(count, one, many = one + "s") {
+  return count + " " + (count === 1 ? one : many);
+}
+
+function replacementImpact(item, sourceId) {
+  const source = item.sources.find((s) => s.id === sourceId);
+  const captures = item.captures.filter((c) => c.sourceId === sourceId);
+  const issues = item.issues.filter(
+    (i) => !i.resolution && (i.currentSourceId ?? i.sourceId) === sourceId,
+  );
+  const decisions = item.decisions.filter((d) =>
+    d.basis.some((row) => row.sourceId === sourceId),
+  );
+  return `<strong>Replacement impact</strong><p>Retiring ${sourceReference(source)}</p>
+    <p>Retained · ${counted(captures.length, "capture")}, ${counted(decisions.length, "decision basis", "decision bases")}. The successor starts with missing coverage.</p>
+    ${captures.length ? section("Inspect retained observations", list(captures.map(captureRecord), "")) : ""}
+    <p>Transfers to the successor · ${counted(issues.length, "open escalation")}.</p>
+    ${
+      issues.length
+        ? list(
+            issues.map((i) => esc(i.issueId) + " · " + esc(i.reason)),
+            "",
+          )
+        : ""
+    }`;
+}
+
+function replacementForm(item) {
+  return section(
+    "Replace a required source",
+    form(
+      "replace",
+      "Source replacement",
+      sourceSelect(item, "Source to replace") +
+        `<div class="cb-block cb-wide" data-impact aria-live="polite">${replacementImpact(item, item.sources[0].id)}</div>` +
+        input("Successor title", "title", { maxLength: 400 }) +
+        input("Successor publisher", "publisher") +
+        input("Successor URL (HTTPS)", "url", {
+          type: "url",
+          maxLength: 1500,
+        }) +
+        note("Reason for replacement", "reason") +
+        actor() +
+        save("Save source replacement"),
+    ),
+  );
+}
+
+function replacementHistory(item) {
+  if (!item.replacements.length) return "";
+  const rows = item.replacements.map((change) => {
+    const retired = item.captures.filter(
+      (c) => c.sourceId === change.previousSource.id && c.seq < change.seq,
+    );
+    return `<p><strong>Event #${esc(change.seq)}</strong> · ${esc(change.at)} · ${esc(change.actor)}</p>
+      <p>Retired · ${sourceReference(change.previousSource)}</p><p>Successor · ${sourceReference(change.source)}</p>
+      <p>${esc(change.reason)}</p>
+      ${change.transferredIssues.length ? `<p>Escalations transferred · ${change.transferredIssues.map(esc).join(", ")}</p>` : ""}
+      ${retired.length ? section("Retired source observations", list(retired.map(captureRecord), "")) : ""}`;
+  });
+  return `<section aria-label="Source replacement history"><h3>Source replacement history</h3>${list(rows, "")}</section>`;
 }
 
 function coverage(item, assessment) {
@@ -193,7 +265,7 @@ function capturesAndIssues(item) {
     ? form(
         "resolve",
         "Resolve escalation",
-        `<p class="cb-help cb-wide">Record a new capture on the escalated source first. Resolution requires a different reviewer from the person who opened the escalation.</p>
+        `<p class="cb-help cb-wide">Record a follow-up capture on the current escalation source. After a replacement, observe its successor on or after the transfer date. Resolution requires a different reviewer from the person who opened the escalation.</p>
     <label>Open escalation<select name="issueId">${openIssues.map((i) => option(i.issueId, i.severity + " · " + i.reason)).join("")}</select></label>` +
           note("Resolution reason", "reason") +
           actor() +
@@ -247,6 +319,7 @@ function decisionSummary(item, assessment) {
 }
 
 function casePanel(current) {
+  displayedCase = null;
   if (!current)
     return '<section class="cb-card"><h2>Case record</h2><p>Select a case or open a new one above.</p></section>';
   const history = book.events.filter((e) => e.command.caseId === current.id);
@@ -254,6 +327,7 @@ function casePanel(current) {
   const item = historical
     ? replay(book, through).find((c) => c.id === current.id)
     : current;
+  displayedCase = item;
   const assessment = assess(
     item,
     historical ? book.events[through - 1].at.slice(0, 10) : dateNow(),
@@ -269,9 +343,16 @@ function casePanel(current) {
         ),
       )
       .join("")}</select></label>`;
+  const sourcesById = new Map(
+    [...item.sources, ...item.replacements.map((r) => r.previousSource)].map(
+      (s) => [s.id, s],
+    ),
+  );
   const issueRows = item.issues.map(
     (i) =>
-      `<strong>${esc(i.severity)} · ${esc(i.reason)}</strong><p>${esc(i.owner)} · due ${esc(i.due)} · ${i.resolution ? "resolved" : "open"} · source ${esc(i.sourceId)} · raised by ${esc(i.actor)}</p>
+      `<strong>${esc(i.severity)} · ${esc(i.reason)}</strong><p>${esc(i.owner)} · due ${esc(i.due)} · ${i.resolution ? "resolved" : "open"} · raised by ${esc(i.actor)}</p>
+      <p class="cb-meta">${esc(i.issueId)} · opened on ${sourceReference(sourcesById.get(i.sourceId))}</p>
+      ${i.currentSourceId && i.currentSourceId !== i.sourceId ? `<p>Follow-up source · ${sourceReference(sourcesById.get(i.currentSourceId))}</p>` : ""}
       ${i.resolution ? `<p>${esc(i.resolution.actor)} · ${esc(i.resolution.reason)} · evidence #${esc(i.resolution.evidenceSeq)}</p>` : ""}`,
   );
   const assignments = history
@@ -286,7 +367,8 @@ function casePanel(current) {
   const decisions = item.decisions.map(
     (d) =>
       `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(d.at)} · event ${esc(d.seq)}</p>
-    <p class="cb-meta">Evidence basis · ${d.basis.map((row) => esc(row.sourceId) + " #" + esc(row.seq ?? "missing")).join(", ")}</p>`,
+    <p class="cb-meta">Evidence basis · ${d.basis.map((row) => esc(row.sourceId) + " #" + esc(row.seq ?? "missing")).join(", ")}</p>
+    <details data-basis="${esc(d.seq)}"><summary>Evidence used for decision #${esc(d.seq)}</summary><div></div></details>`,
   );
   return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
     <p>${esc(item.question)}</p><p class="cb-meta">Owner ${esc(item.owner)} · due ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
@@ -294,8 +376,9 @@ function casePanel(current) {
     ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}. Return to Current record to continue reviewing.</p>` : ""}
     <div data-summary>${decisionSummary(item, assessment)}</div><h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
+    ${replacementHistory(item)}
     ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
-    ${historical ? "" : capturesAndIssues(item) + decisionForm() + assignmentForm(item)}</section>`;
+    ${historical ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
 }
 
 function backup() {
@@ -421,10 +504,65 @@ function readCommand(formElement) {
       sources,
     };
   }
+  if (type === "replace") {
+    return {
+      type,
+      caseId,
+      sourceId: fields.get("sourceId"),
+      actor: fields.get("actor"),
+      reason: fields.get("reason"),
+      source: {
+        id: "S-" + uuid(),
+        title: fields.get("title").trim(),
+        publisher: fields.get("publisher").trim(),
+        url: fields.get("url").trim(),
+      },
+    };
+  }
   const cmd = { ...Object.fromEntries(fields), caseId, type };
   if (type === "escalate") cmd.issueId = "I-" + uuid();
   return cmd;
 }
+
+// Materialize an inspected decision's exact passages only while expanded.
+// A long journal can cite the same excerpt in hundreds of distinct decisions.
+app.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (
+      !details.matches("details[data-basis]") ||
+      !displayedCase ||
+      !app.contains(details)
+    )
+      return;
+    const body = details.querySelector("div");
+    if (!details.open) {
+      body.replaceChildren();
+      return;
+    }
+    const decision = displayedCase.decisions.find(
+      (d) => d.seq === Number(details.dataset.basis),
+    );
+    if (!decision) return;
+    const sources = new Map(
+      [
+        ...displayedCase.sources,
+        ...displayedCase.replacements.map((r) => r.previousSource),
+      ].map((s) => [s.id, s]),
+    );
+    const passages = new Map(displayedCase.captures.map((c) => [c.seq, c]));
+    body.innerHTML = list(
+      decision.basis.map((row) => {
+        const capture = passages.get(row.seq);
+        return `<p>${sourceReference(sources.get(row.sourceId))}</p>
+      ${capture ? captureRecord(capture) : '<p class="cb-meta">No observation at this decision.</p>'}`;
+      }),
+      "",
+    );
+  },
+  true,
+);
 
 app.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -509,6 +647,12 @@ app.addEventListener("change", (event) => {
     status.textContent = "";
     render();
     app.querySelector("[data-history]").focus();
+    return;
+  }
+  if (event.target.matches('form[data-type="replace"] [name="sourceId"]')) {
+    const item = replay(book).find((c) => c.id === caseId);
+    event.target.form.querySelector("[data-impact]").innerHTML =
+      replacementImpact(item, event.target.value);
     return;
   }
   if (!event.target.matches("[data-file]")) return;

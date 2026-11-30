@@ -11,6 +11,16 @@ Open **Review casebook** from the research desk or Source review. This workspace
 5. Check the case in the work queue. Changes to the evidence or escalation status reopen a prior finding. A decision that relied on expired evidence also reopens. Hand the case to a new owner or set the next review date with a reason. Inspect **View at event** to see what a reviewer knew on an earlier date.
 6. Download the text handover for a colleague or the JSON backup for recovery. The brief identifies sources, evidence versions, responsibilities, unresolved conditions and decision history. Copy or share these files yourself when appropriate.
 
+## Replace a source that moved
+
+From the current case record, expand **Replace a required source** and select the outgoing reference. The impact preview shows the observations and prior decisions that cite it, plus the open escalations that will follow the new reference. Enter the successor’s title, publisher and HTTPS URL. Name the reviewer and explain why the document replaces the old one.
+
+After saving, the successor starts with missing coverage. A previous decision reopens. Record an observation on the successor and review the decision again. Open escalations keep their original source, owner, severity and due date. Resolving one requires a later capture on its current successor, observed on or after the most recent transfer date. Closed escalations keep their original resolution evidence. This rule also applies if the document moves twice.
+
+Use **Source replacement history** to inspect retired observations. Expand a past decision to see exactly which passage the reviewer used. **View at event** reconstructs the active source list before or after the move. A downloaded handover includes the history of replacements and an appendix with each passage cited by a decision or escalation closure.
+
+The successor must have a different URL from the outgoing reference and satisfy the original publisher and host policy. For an updated passage at the same URL, record a capture. Returning to an older URL after an intervening move creates a fresh source identity and requires new evidence.
+
 ## Scope and acceptance ledger
 
 The previous workflow supported individual desk updates, dependency reports, and a snapshot-diff inbox for one watched public page. It did not bind an independently reviewed, multi-source question to a reconstructible disposition. The following ledger names the test for each change. All examples in the casebook regression suites use local records.
@@ -30,7 +40,7 @@ The previous workflow supported individual desk updates, dependency reports, and
 | Recover a casebook and reconcile concurrent writes | Backup model tests validate the event chain. Browser tests exercise download, restoration and stale writers. |
 | Reassign and renew a case | Model test transfers the owner and due date, verifies the old assignment at its original revision, and reopens the case. |
 
-The named model tests are in [casebook.test.mjs](../tests/casebook.test.mjs) and browser acceptance is in [casebook.spec.js](../tests/casebook.spec.js). Run `node --test tests/casebook.test.mjs` and `npx --no-install playwright test tests/casebook.spec.js` from the repository root.
+The second release adds replacement, multi-hop escalation transfer, historical citation export and prior-release compatibility tests. Its [browser replacement tests](../tests/casebook-replacement.spec.js) cover retained evidence, history and concurrent workspace edits. The named model tests are in [casebook.test.mjs](../tests/casebook.test.mjs) and browser acceptance is in [casebook.spec.js](../tests/casebook.spec.js). Run `node --test tests/casebook.test.mjs` and `npx --no-install playwright test tests/casebook.spec.js` from the repository root.
 
 ## Storage and migration
 
@@ -38,4 +48,6 @@ The casebook starts empty in a dedicated IndexedDB database on this browser orig
 
 Each successful transaction checks the previous journal revision and commits the complete change. If another tab changes the journal first, reload the latest saved casebook and reconsider the draft. A validated backup can restore an empty browser profile or extend its matching history. A shorter or divergent backup is refused. Use a separate browser profile to inspect a different history. Download backups before clearing storage. The current journal supports 100 cases, 1,500 events, and two MiB of compact UTF-8 JSON, whichever limit is reached first. A new browser profile can start another journal while the original remains available through its export.
 
-Dates use the device clock in UTC. The case question, evidence policy and source scope are pinned at intake. Register a new case when the question or required sources change. A capture is a reviewer's account of a source. The casebook does not retrieve the source, verify its authorship or authenticate a reviewer. Names are self-reported. Different publisher labels and hostnames satisfy a local counting rule and can share ownership or editorial control. Digests and replay detect accidental mutation within a backup. Someone able to rewrite the whole journal can recompute them. The accepted disposition concerns the case’s evidence only.
+Dates use the device clock in UTC. The case question and evidence policy are pinned at intake. A source can be replaced one for one while retaining its lineage. Register a new case to change the question, required source count or corroboration policy. A capture is a reviewer's account of a source. The casebook does not retrieve the source, verify its authorship or authenticate a reviewer. Names are self-reported. Different publisher labels and hostnames satisfy a local counting rule and can share ownership or editorial control. Digests and replay detect accidental mutation within a backup. Someone able to rewrite the whole journal can recompute them. The accepted disposition concerns the case’s evidence only.
+
+A journal from 5.0.0 opens in 5.1.0 with the original event hashes. Once a replacement has been recorded, use 5.1.0 or later to read that journal. Export before downgrading if an earlier installation must keep a pre-replacement copy. A valid backup ahead of the device clock stays readable, but new events must follow the newest recorded timestamp. Correct the device time if it is wrong. If a historical event was recorded in the future, keep its journal and export intact. Use a fresh browser profile for urgent new work until its timestamp passes.
