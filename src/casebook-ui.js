@@ -52,6 +52,7 @@ import {
   accessHistory,
   failureTarget,
 } from "./source-access-ui.js";
+import { createRenewals } from "./evidence-renewal-ui.js";
 import { createNoticeTool } from "./source-notice-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
@@ -72,6 +73,35 @@ let renderedDay;
 let readingTip = false;
 let tipQueued = false;
 const external = document.querySelector("#cb-external");
+const renewals = createRenewals({
+  current: () => book,
+  today: dateNow,
+  run: act,
+  saved(next, row) {
+    book = next;
+    preview = null;
+    notifySaved();
+    render();
+    status.textContent =
+      "Saved evidence renewal for " +
+      row.sourceId +
+      " in case " +
+      row.caseId +
+      ".";
+  },
+  openFailure(target, sourceId) {
+    caseId = target;
+    through = null;
+    render();
+    const form = app.querySelector('form[data-type="access-failure"]');
+    form.closest("details").open = true;
+    form.elements.sourceId.value = sourceId;
+    form.elements.sourceId.dispatchEvent(
+      new Event("change", { bubbles: true }),
+    );
+    form.elements.kind.focus();
+  },
+});
 const notices = createNoticeTool({
   current: () => book,
   today: dateNow,
@@ -113,7 +143,10 @@ async function checkTip() {
   const inspected = preview;
   try {
     const latest = await readBook();
-    if (book === seen) external.hidden = tip(book) === tip(latest);
+    if (book === seen) {
+      external.hidden = tip(book) === tip(latest);
+      if (!external.hidden) renewals.markStale();
+    }
     const day = dateNow();
     if (
       !tipQueued &&
@@ -318,7 +351,7 @@ function coverage(item, assessment) {
       return `<strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(condition)}</p>
       <p class="cb-meta"><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></p>
       ${access ? `<p class="cb-block">Open access failure · ${esc(access.kind)} · attempt ${esc(access.attemptId)} · retry owner ${esc(access.owner)} · due ${esc(access.due)} UTC</p>` : ""}
-      ${latest ? `<p>Last content capture · ${esc(latest.stance)}${contentCondition === "stale" ? " · stale on this review date" : ""}</p><p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : "<p>No content capture recorded.</p>"}
+      ${latest ? `<p>Last content capture · ${esc(latest.stance)}${latest.renewedFrom ? ` · Renewed evidence #${esc(latest.renewedFrom)}` : ""}${contentCondition === "stale" ? " · stale on this review date" : ""}</p><p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : "<p>No content capture recorded.</p>"}
       ${
         revisions.length
           ? section(
@@ -634,7 +667,8 @@ function render(focus = false) {
     decisionInspector(preview) +
     caseImport() +
     backup();
-  app.firstElementChild.after(notices.element);
+  app.firstElementChild.after(renewals.element, notices.element);
+  renewals.refresh(renderedDay, through !== null);
   notices.refresh(renderedDay, through !== null);
   if (focus) app.querySelector("[data-case-heading]")?.focus();
 }
@@ -647,6 +681,7 @@ function refreshDay() {
   const current = cases.find((c) => c.id === caseId);
   const priorDay = renderedDay;
   renderedDay = dateNow();
+  renewals.refresh(renderedDay, through !== null);
   notices.refresh(renderedDay, through !== null);
   if (preview?.kind === "decision") {
     comparisonPending();

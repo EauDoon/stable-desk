@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.8.0] - 2026-12-01
+
+### Added
+
+- Plan rereads of supporting passages across cases. The renewal list shows the first UTC day each observation becomes stale, its case owner and the cited edition. Reviewers can look up to 90 days ahead or catch up on overdue work.
+- Renew the exact preceding capture with a dated observation. A new reading can support, contradict or leave the question open. The case reopens for independent sign-off, and its handover preserves both dated passages and the predecessor reference.
+
 ## [5.7.0] - 2026-12-01
 
 ### Added
@@ -418,6 +425,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.8.0]: docs/CASEBOOK.md#plan-evidence-renewals
 [5.7.0]: docs/CASEBOOK.md#record-and-recover-a-failed-source-check
 [5.6.0]: docs/CASEBOOK.md#triage-a-source-correction
 [5.5.0]: docs/CASEBOOK.md#verify-a-decision-at-sign-off
