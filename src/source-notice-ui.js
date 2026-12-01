@@ -2,7 +2,8 @@ import { previewNotice } from "./source-notice.js";
 import { saveNotice } from "./casebook-store.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
-const eligible = (m) => m.role === "active" && m.noticeState === "unfiled";
+const eligible = (m) =>
+  !m.archived && m.role === "active" && m.noticeState === "unfiled";
 const noticeStates = {
   unfiled: "Unfiled",
   open: "Open follow-up",
@@ -21,6 +22,7 @@ function impactRow(m) {
   const resolution = issue?.resolution;
   return `<li data-notice-case="${esc(m.caseId)}" data-notice-source="${esc(m.source.id)}">
     <h4>${esc(m.title)} · ${esc(m.caseId)}</h4>
+    ${m.archived ? "<p><strong>Archived case · historical reference only</strong></p>" : ""}
     <p>Owner · ${esc(m.owner)} · case status · ${esc(m.status)}</p>
     <p>${m.role === "active" ? "Active source" : "Retired source"} · ${source(m.source)}</p>
     ${m.successor ? `<p>Active successor · ${source(m.successor)}</p>` : ""}
