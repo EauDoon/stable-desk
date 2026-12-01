@@ -133,6 +133,52 @@ export function openAccess(item, sourceId) {
   return latest && !latest.recovery && !latest.retiredBy ? latest : null;
 }
 
+// Use case-local capture order and original review time so a receipt can be
+// resequenced without changing the evidence a renewal refers to.
+function renewalReference(item, source, capture) {
+  const { seq, at, renewedFrom, ...command } = capture;
+  const ordinal = item.captures.indexOf(capture) + 1;
+  return sha256(
+    canonical(["stable-desk-renewal/1", source, ordinal, at, command]),
+  );
+}
+
+export function renewalPlan(book, on = today(), withinDays = 7) {
+  day(on);
+  requireThat(
+    Number.isInteger(withinDays) && withinDays >= 0 && withinDays <= 90,
+    "Choose a renewal window between 0 and 90 whole days.",
+  );
+  const rows = [];
+  for (const item of replay(book)) {
+    for (const { source, latest, access } of assess(item, on).coverage) {
+      if (latest?.stance !== "supports" || access || latest.observed > on)
+        continue;
+      const expiry = Date.parse(latest.observed) + (item.maxAge + 1) * DAY;
+      const daysUntil = (expiry - Date.parse(on)) / DAY;
+      if (daysUntil > withinDays) continue;
+      rows.push({
+        caseId: item.id,
+        title: item.title,
+        owner: item.owner,
+        sourceId: source.id,
+        source,
+        capture: latest,
+        observed: latest.observed,
+        expiresOn: new Date(expiry).toISOString().split("T")[0],
+        daysUntil,
+        captureRef: renewalReference(item, source, latest),
+      });
+    }
+  }
+  return rows.sort(
+    (a, b) =>
+      a.daysUntil - b.daysUntil ||
+      a.caseId.localeCompare(b.caseId) ||
+      a.sourceId.localeCompare(b.sourceId),
+  );
+}
+
 export function assess(item, on = today()) {
   day(on);
   const blockers = [],
@@ -217,6 +263,8 @@ function apply(cases, event, history, budget, depth, scopes) {
     extra.push("minPublishers");
   if (c.type === "capture" && Object.hasOwn(c, "retryOf"))
     extra.push("retryOf");
+  if (c.type === "capture" && Object.hasOwn(c, "renewalOf"))
+    extra.push("renewalOf");
   fields(c, ["type", "caseId", "actor", ...schema[c.type], ...extra]);
   id(c.caseId, "case");
   label(c.actor, "reviewer", 80);
@@ -291,6 +339,25 @@ function apply(cases, event, history, budget, depth, scopes) {
       !latest || c.observed >= latest.observed,
       "Observation predates the last observation for this source.",
     );
+    if (Object.hasOwn(c, "renewalOf")) {
+      const source = item.sources.find((s) => s.id === c.sourceId);
+      requireThat(
+        !Object.hasOwn(c, "retryOf") && !openAccess(item, c.sourceId),
+        "Use the linked access recovery for a pending failed check.",
+      );
+      requireThat(
+        latest?.stance === "supports" &&
+          typeof c.renewalOf === "string" &&
+          c.renewalOf === renewalReference(item, source, latest),
+        "The renewal must reference the latest supporting capture of this edition.",
+      );
+      requireThat(
+        c.observed > latest.observed &&
+          Date.parse(when) - Date.parse(c.observed) <= item.maxAge * DAY,
+        "A renewal needs a fresh observation on a later UTC day than its predecessor.",
+      );
+      record.renewedFrom = latest.seq;
+    }
     let recovery = null;
     if (Object.hasOwn(c, "retryOf")) {
       id(c.retryOf, "retry attempt");
@@ -718,6 +785,20 @@ export function brief(book, caseId, on = today()) {
     "Open review requirements",
     ...(result.blockers.length ? result.blockers : ["None"]),
   );
+  const renewals = item.captures.filter((c) => c.renewalOf);
+  if (renewals.length) {
+    lines.push("", "Evidence renewals");
+    const bySeq = new Map(item.captures.map((c) => [c.seq, c]));
+    for (const current of renewals) {
+      const prior = bySeq.get(current.renewedFrom);
+      lines.push(
+        `#${current.seq} · ${current.sourceId} · ${current.actor} · observed ${current.observed} · ${current.stance}`,
+        `Renewed capture #${prior.seq} · observed ${prior.observed} · ${prior.locator} · ${prior.excerpt}`,
+        `Reread · ${current.locator} · ${current.excerpt}`,
+        `Predecessor reference · ${current.renewalOf}`,
+      );
+    }
+  }
   if (item.accessAttempts.length) {
     lines.push("", "Source access checks");
     const sources = new Map(
