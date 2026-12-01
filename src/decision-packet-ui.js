@@ -1,3 +1,4 @@
+import { accessAtSignoff } from "./source-access-ui.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 const relations = {
@@ -25,6 +26,7 @@ export function recipientComparison(comparison, decisionDigest) {
 function passage(row) {
   const { source, capture } = row;
   return `<li><strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(source.id)}</p>
+    ${accessAtSignoff(row.access)}
     <p><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></p>
     ${
       capture
