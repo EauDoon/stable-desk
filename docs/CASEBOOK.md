@@ -117,3 +117,28 @@ The unchanged 5.3 client produced [this nine-event ruled case](../tests/compat/5
 The acceptance test is whether a reviewer can challenge #7 using #9, recover the exact old ruling and original files, see both historical states, and hand the outcome to another browser without changing the cited digests. A superseded ruling, retired source, unrelated observation or old evidence from a previous hearing must fail before the journal changes.
 
 Run `node --test tests/case-reconsideration.test.mjs` for the dated fixture, two successive hearings, replacement lineage and interleaved case transfer. Run `npm run test:browser -- tests/case-dispute.spec.js` for the interactive path. Existing packages and backups open directly. A journal with a reconsideration requires a 5.4-or-later reader. Scoped packages and the existing 2 MiB workspace limit continue to apply.
+
+## Verify a decision at sign-off
+
+Use a decision packet when a reviewer needs to establish what a specific decision relied on, including a decision that has since reopened. From **Decision history**, download the packet for the chosen acceptance or hold. You can do this from the current case or a historical view. The decision's evidence disclosure gives its case-local SHA-256 for independent comparison.
+
+The packet contains this case's entire history up to and including the selected decision. Earlier notes and any dispute archives already recorded in that prefix travel with it. Review those contents before sharing. Later observations, unrelated cases and this browser's receipt dates are excluded. Workspace event numbers can differ between browsers; the packet uses case-local positions, original review times and digests.
+
+Use **Inspect decision packet** to read the signed-off disposition, reviewer, rationale and blockers, plus each cited source, passage, locator, observation date and capture digest. A missing observation in a held decision stays missing. An inspector compares the packet with the local journal when available. Matching, later, shorter, divergent and absent local histories are distinguished by their actual case-local digests. Only a local history containing that decision can supply its current case status. A case may now be reopened even though the packet records acceptance on its original date. The comparison also identifies the latest local decision so a later acceptance cannot be mistaken for the selected sign-off.
+
+For an independent comparison, obtain the decision SHA-256 from a trusted original record or separate channel, enter it under **Expected decision SHA-256**, and choose **Check decision digest**. Successful replay establishes internal consistency. A matching external digest establishes agreement with that reference. A person who changes an entire history can compute a new internally consistent chain; reviewer names are self-reported. A digest copied from the packet itself supplies no independent reference.
+
+The CLI reads a packet and can compare it against an exported workspace:
+
+```shell
+npm run decision:verify -- decision.json
+npm run decision:verify -- decision.json --expect EXPECTED_SHA256 --against workspace.json
+```
+
+The second command exits unsuccessfully if the pin differs. Both commands leave their inputs unchanged. Importable case packages, workspace backups and decision packets have different format identifiers. Existing casebooks and backups require no migration. The inspector is available in 5.5 and later.
+
+### Reproduce the cutoff
+
+Use the [nine-event fixture](../tests/compat/5.3-ruled-case.json) in a disposable browser. Its original 7,534-byte case package includes a reviewed edition at decision #8 and a later contradictory observation at #9. On 5.4 the historical decision was visible, but both export controls disappeared there; exporting from the current view included #9. The acceptance threshold was to export the actual #8 basis, verify it independently and recover the same file after interleaved transfer without exposing #9 or changing the receiving case.
+
+The compact #8 packet is 7,206 UTF-8 bytes. The decision digest is `e1b77022bde595d8bb9c503f24b6bd2d1543e9c0cf20b7bc8b188a0fba9a3f74`. Its source S points to capture #4, “Local copy” in App. A. A different rationale can produce the same case title and decision number while failing that external pin and comparing as a fork. Run `node --test tests/decision-packet.test.mjs` for these controls and `npm run test:browser -- tests/decision-packet.spec.js` for both viewports.

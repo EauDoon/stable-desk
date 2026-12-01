@@ -1,6 +1,6 @@
 {
   "name": "stable-desk",
-  "version": "5.4.0",
+  "version": "5.5.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -19,6 +19,7 @@
     "test:smoke": "node scripts/smoke.mjs",
     "check:version": "node scripts/check-version.mjs",
     "release:notes": "node scripts/release-notes.mjs",
+    "decision:verify": "node scripts/verify-decision.mjs",
     "case:verify": "node scripts/verify-case.mjs",
     "report:changes": "node scripts/change-report.mjs"
   },
