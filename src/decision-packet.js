@@ -1,5 +1,11 @@
 // An as-of record is deliberately a separate file type from an importable case.
-import { assess, caseJournal, MAX_BYTES, replay } from "./casebook.js";
+import {
+  assess,
+  caseJournal,
+  MAX_BYTES,
+  openAccess,
+  replay,
+} from "./casebook.js";
 import {
   CASE_PACKAGE_FORMAT,
   packageJournal,
@@ -122,8 +128,22 @@ export function inspectDecision(
   const basis = decision.basis.map((row) => {
     const source = sources.get(row.sourceId),
       e = row.seq === null ? null : events[row.seq - 1];
+    const access = openAccess(item, row.sourceId);
     return {
       source: { ...source },
+      ...(access
+        ? {
+            access: {
+              attemptId: access.attemptId,
+              kind: access.kind,
+              at: access.at,
+              actor: access.actor,
+              owner: access.owner,
+              due: access.due,
+              reason: access.reason,
+            },
+          }
+        : {}),
       capture: e
         ? {
             ref: e.seq,
