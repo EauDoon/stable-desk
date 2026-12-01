@@ -5,6 +5,7 @@ import {
   caseJournal,
   eventTime,
   MAX_BYTES,
+  openAccess,
   queue,
   replay,
   serializeBook,
@@ -46,6 +47,11 @@ import {
   decisionInspector,
   recipientComparison,
 } from "./decision-packet-ui.js";
+import {
+  accessAtSignoff,
+  accessHistory,
+  failureTarget,
+} from "./source-access-ui.js";
 import { createNoticeTool } from "./source-notice-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
@@ -245,6 +251,7 @@ function counted(count, one, many = one + "s") {
 }
 
 function replacementImpact(item, sourceId) {
+  const access = openAccess(item, sourceId);
   const source = item.sources.find((s) => s.id === sourceId);
   const captures = item.captures.filter((c) => c.sourceId === sourceId);
   const issues = item.issues.filter(
@@ -256,6 +263,7 @@ function replacementImpact(item, sourceId) {
   return `<strong>Replacement impact</strong><p>Retiring ${sourceReference(source)}</p>
     <p>Retained · ${counted(captures.length, "capture")}, ${counted(decisions.length, "decision basis", "decision bases")}. The successor starts with missing coverage.</p>
     ${captures.length ? section("Inspect retained observations", list(captures.map(captureRecord), "")) : ""}
+    ${access ? `<p>The open access retry ${esc(access.attemptId)} will retire with its original URL. Check the successor independently.</p>` : ""}
     <p>Transfers to the successor · ${counted(issues.length, "open escalation")}.</p>
     ${
       issues.length
@@ -304,11 +312,13 @@ function replacementHistory(item) {
 }
 
 function coverage(item, assessment) {
-  const rows = assessment.coverage.map(({ source, latest, condition }) => {
-    const revisions = changes(item, source.id);
-    return `<strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(condition)}</p>
+  const rows = assessment.coverage.map(
+    ({ source, latest, condition, contentCondition, access }) => {
+      const revisions = changes(item, source.id);
+      return `<strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(condition)}</p>
       <p class="cb-meta"><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></p>
-      ${latest ? `<p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : ""}
+      ${access ? `<p class="cb-block">Open access failure · ${esc(access.kind)} · attempt ${esc(access.attemptId)} · retry owner ${esc(access.owner)} · due ${esc(access.due)} UTC</p>` : ""}
+      ${latest ? `<p>Last content capture · ${esc(latest.stance)}${contentCondition === "stale" ? " · stale on this review date" : ""}</p><p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : "<p>No content capture recorded.</p>"}
       ${
         revisions.length
           ? section(
@@ -324,8 +334,62 @@ function coverage(item, assessment) {
             )
           : ""
       }`;
-  });
+    },
+  );
   return `<h3>Source coverage</h3>${list(rows, "No sources recorded.")}`;
+}
+
+function contentFields(earliest = "") {
+  return (
+    `<label>Observed on (UTC)<input name="observed" type="date" value="${esc(dateNow())}" ${earliest ? `min="${esc(earliest)}"` : ""} required></label>` +
+    input("Page or section locator", "locator", { maxLength: 400 }) +
+    note("Dated excerpt or observation", "excerpt", 4000) +
+    '<label>Relation to the question<select name="stance"><option value="supports">Supports</option><option value="contradicts">Contradicts</option><option value="unclear">Unclear</option></select></label>' +
+    actor()
+  );
+}
+
+function sourceAccess(item, historical) {
+  const failure = historical
+    ? ""
+    : section(
+        "Record a failed access check",
+        form(
+          "access-failure",
+          "Failed source access",
+          '<p class="cb-help cb-wide">Record a check made now. The journal records the UTC time and keeps the previous content observation.</p>' +
+            sourceSelect(item) +
+            '<div class="cb-wide" data-access-target>' +
+            failureTarget(item, item.sources[0].id) +
+            "</div>" +
+            '<label><span id="cb-access-result">Access result</span><select name="kind" aria-labelledby="cb-access-result"><option value="unavailable">Unavailable</option><option value="restricted">Restricted</option><option value="removed">Removed</option></select></label>' +
+            input("Retry owner", "owner", {
+              value: item.owner,
+              maxLength: 80,
+            }) +
+            input("Retry due (UTC)", "due", {
+              type: "date",
+              value: dateNow(),
+            }) +
+            note("Access notes", "reason") +
+            actor() +
+            save("Save failed attempt"),
+        ),
+      );
+  const history = accessHistory(item, historical, (attempt, source) =>
+    section(
+      "Record recovery for " + esc(source.id),
+      form(
+        "capture",
+        "Recover access to " + esc(source.id),
+        `<p class="cb-help cb-wide">Recover attempt ${esc(attempt.attemptId)} on ${esc(source.url)}. Record a new observation from this source. Its stance determines the content finding.</p>
+      <input name="sourceId" type="hidden" value="${esc(source.id)}"><input name="retryOf" type="hidden" value="${esc(attempt.attemptId)}">` +
+          contentFields(attempt.at.slice(0, 10)) +
+          save("Save linked recovery"),
+      ),
+    ),
+  );
+  return `<section aria-label="Source access history"><h3>Source access history</h3>${failure}${history}</section>`;
 }
 
 function capturesAndIssues(item) {
@@ -333,15 +397,11 @@ function capturesAndIssues(item) {
   const capture = form(
     "capture",
     "New evidence capture",
-    sourceSelect(item) +
-      input("Observed on (UTC)", "observed", {
-        type: "date",
-        value: dateNow(),
-      }) +
-      input("Page or section locator", "locator", { maxLength: 400 }) +
-      note("Dated excerpt or observation", "excerpt", 4000) +
-      '<label>Relation to the question<select name="stance"><option value="supports">Supports</option><option value="contradicts">Contradicts</option><option value="unclear">Unclear</option></select></label>' +
-      actor() +
+    (item.sources.some((s) => openAccess(item, s.id))
+      ? '<p class="cb-help cb-wide">This form records content. To close a failed access check, open the linked recovery form in Source access history.</p>'
+      : "") +
+      sourceSelect(item) +
+      contentFields() +
       save("Save capture"),
   );
   const escalate = form(
@@ -465,7 +525,7 @@ function casePanel(current) {
     <p>${esc(item.question)}</p><p class="cb-meta">Owner ${esc(item.owner)} · due ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
     <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button> <button class="button" data-action="case-export">Download case package</button>'}</div>
     ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(eventTime(book.events[through - 1]))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(book.events[through - 1].at) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
-    <div data-summary>${decisionSummary(item, assessment)}</div><h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
+    <div data-summary>${decisionSummary(item, assessment)}</div>${sourceAccess(item, historical)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
     ${disputeLedger(item)}
@@ -523,7 +583,7 @@ function caseImport() {
     detail = `<section class="cb-block" aria-label="Case package preview"><h3>${esc(packageOutcomes[result.status])}</h3>
       <p><strong>${esc(result.title)}</strong> · ${esc(result.caseId)}</p>
       <p>Local events · ${esc(result.localCount)}. Incoming events · ${esc(result.incomingCount)}. Shared events · ${esc(result.common)}.</p>
-      <p>Decisions · ${esc(result.decisions)}. Source replacements · ${esc(result.replacements)}. Open escalations · ${esc(result.openEscalations)}.</p>
+      <p>Decisions · ${esc(result.decisions)}. Source replacements · ${esc(result.replacements)}. Open escalations · ${esc(result.openEscalations)}.${result.pendingAccess ? ` Pending access retries · ${esc(result.pendingAccess)}.` : ""}</p>
       <p class="cb-meta">Package digest · ${esc(result.tip)}</p>
       ${result.problem ? `<p><strong>Import unavailable</strong> · ${esc(result.problem)}</p>` : ""}
       ${result.status === "fork" ? forkDetails(result) : ""}
@@ -719,6 +779,7 @@ function readCommand(formElement) {
     };
   }
   const cmd = { ...Object.fromEntries(fields), caseId, type };
+  if (type === "access-failure") cmd.attemptId = "A-" + uuid();
   if (type === "escalate") cmd.issueId = "I-" + uuid();
   return cmd;
 }
@@ -861,17 +922,21 @@ app.addEventListener(
       ].map((s) => [s.id, s]),
     );
     const passages = new Map(displayedCase.captures.map((c) => [c.seq, c]));
-    const digest = exportDecision(
-      book,
-      displayedCase.id,
-      decision.seq,
-    ).decisionHash;
+    const packet = exportDecision(book, displayedCase.id, decision.seq);
+    const digest = packet.decisionHash;
+    const accessBySource = new Map(
+      inspectDecision(packet).decision.basis.map((row) => [
+        row.source.id,
+        row.access,
+      ]),
+    );
     body.innerHTML =
       `<p class="cb-meta">Decision SHA-256 · <code data-source-decision-digest>${esc(digest)}</code></p>` +
       list(
         decision.basis.map((row) => {
           const capture = passages.get(row.seq);
           return `<p>${sourceReference(sources.get(row.sourceId))}</p>
+      ${accessAtSignoff(accessBySource.get(row.sourceId))}
       ${capture ? captureRecord(capture) : '<p class="cb-meta">No observation at this decision.</p>'}`;
         }),
         "",
@@ -1069,6 +1134,13 @@ app.addEventListener("click", (event) => {
 
 app.addEventListener("change", (event) => {
   const field = event.target;
+  if (field.matches('form[data-type="access-failure"] [name="sourceId"]')) {
+    field.form.querySelector("[data-access-target]").innerHTML = failureTarget(
+      displayedCase,
+      field.value,
+    );
+    return;
+  }
   if (field.matches('[data-type="adjudicate"] [name="outcome"]')) {
     updateOutcome(field);
     return;
