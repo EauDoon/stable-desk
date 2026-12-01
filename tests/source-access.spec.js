@@ -238,6 +238,10 @@ test("a retry draft pinned in another tab cannot close a newer failed attempt", 
   await page
     .getByRole("button", { name: "Load latest saved casebook" })
     .click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Loaded the latest saved journal.",
+  );
+  await expect(row(page, current)).toContainText("Awaiting linked recovery");
   const fresh = await retry(page);
   await expect(fresh.locator('[name="retryOf"]')).toHaveValue(current);
   await expect(fresh.getByLabel("Dated excerpt or observation")).toHaveValue(
