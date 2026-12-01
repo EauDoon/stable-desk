@@ -35,6 +35,17 @@ import {
   updateArchive,
   updateOutcome,
 } from "./casebook-dispute-ui.js";
+import {
+  exportDecision,
+  inspectDecision,
+  matchDecisionPin,
+  MAX_DECISION_BYTES,
+  parseDecisionPacket,
+} from "./decision-packet.js";
+import {
+  decisionInspector,
+  recipientComparison,
+} from "./decision-packet-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -52,6 +63,7 @@ let preview = null;
 let busy = false;
 let renderedDay;
 let readingTip = false;
+let tipQueued = false;
 const external = document.querySelector("#cb-external");
 let channel;
 try {
@@ -64,20 +76,62 @@ function notifySaved() {
   external.hidden = true;
   channel?.postMessage(tip(book));
 }
+function comparisonPending() {
+  if (preview?.kind !== "decision") return;
+  preview.comparedOn = null;
+  preview.report.comparison = null;
+  const region = app.querySelector("[data-recipient-comparison]");
+  if (region) region.textContent = "Refreshing recipient comparison…";
+}
 async function checkTip() {
-  if (!book || readingTip) return;
+  if (!book) return;
+  if (readingTip) {
+    tipQueued = true;
+    return;
+  }
   readingTip = true;
   const seen = book;
+  const inspected = preview;
   try {
     const latest = await readBook();
     if (book === seen) external.hidden = tip(book) === tip(latest);
+    const day = dateNow();
+    if (
+      !tipQueued &&
+      inspected?.kind === "decision" &&
+      preview === inspected &&
+      (inspected.localTip !== tip(latest) || inspected.comparedOn !== day)
+    ) {
+      inspected.report = inspectDecision(inspected.packet, latest, day);
+      inspected.localTip = tip(latest);
+      inspected.comparedOn = day;
+      const region = app.querySelector("[data-recipient-comparison]");
+      if (region)
+        region.innerHTML = recipientComparison(
+          inspected.report.comparison,
+          inspected.report.decision.digest,
+        );
+    }
   } catch (error) {
     alert.textContent = error.message;
+    if (inspected?.kind === "decision" && preview === inspected) {
+      inspected.comparedOn = null;
+      inspected.report.comparison = null;
+      const region = app.querySelector("[data-recipient-comparison]");
+      if (region) region.innerHTML = recipientComparison(null);
+    }
   } finally {
     readingTip = false;
+    if (tipQueued) {
+      tipQueued = false;
+      checkTip();
+    }
   }
 }
-channel?.addEventListener("message", checkTip);
+channel?.addEventListener("message", () => {
+  comparisonPending();
+  checkTip();
+});
 
 function option(value, label, selected = false) {
   return `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
@@ -391,6 +445,7 @@ function casePanel(current) {
     (d) =>
       `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(d.at)} · event ${esc(d.seq)}</p>
     <p class="cb-meta">Evidence basis · ${d.basis.map((row) => esc(row.sourceId) + " #" + esc(row.seq ?? "missing")).join(", ")}</p>
+    <button type="button" class="button" data-action="decision-export" data-decision-ref="${esc(d.seq)}">Download decision packet #${esc(d.seq)}</button>
     <details data-basis="${esc(d.seq)}"><summary>Evidence used for decision #${esc(d.seq)}</summary><div></div></details>`,
   );
   return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
@@ -503,6 +558,7 @@ function render(focus = false) {
   app.innerHTML =
     intake() +
     `<div class="cb-grid">${portfolio(cases)}<div>${casePanel(current)}</div></div>` +
+    decisionInspector(preview) +
     caseImport() +
     backup();
   if (focus) app.querySelector("[data-case-heading]")?.focus();
@@ -516,6 +572,10 @@ function refreshDay() {
   const current = cases.find((c) => c.id === caseId);
   const priorDay = renderedDay;
   renderedDay = dateNow();
+  if (preview?.kind === "decision") {
+    comparisonPending();
+    checkTip();
+  }
   const sidebar = app.querySelector("aside");
   if (sidebar) sidebar.outerHTML = portfolio(cases);
   const summary = app.querySelector("[data-summary]");
@@ -785,20 +845,44 @@ app.addEventListener(
       ].map((s) => [s.id, s]),
     );
     const passages = new Map(displayedCase.captures.map((c) => [c.seq, c]));
-    body.innerHTML = list(
-      decision.basis.map((row) => {
-        const capture = passages.get(row.seq);
-        return `<p>${sourceReference(sources.get(row.sourceId))}</p>
+    const digest = exportDecision(
+      book,
+      displayedCase.id,
+      decision.seq,
+    ).decisionHash;
+    body.innerHTML =
+      `<p class="cb-meta">Decision SHA-256 · <code data-source-decision-digest>${esc(digest)}</code></p>` +
+      list(
+        decision.basis.map((row) => {
+          const capture = passages.get(row.seq);
+          return `<p>${sourceReference(sources.get(row.sourceId))}</p>
       ${capture ? captureRecord(capture) : '<p class="cb-meta">No observation at this decision.</p>'}`;
-      }),
-      "",
-    );
+        }),
+        "",
+      );
   },
   true,
 );
 
 app.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (event.target.matches("[data-check-pin]")) {
+    if (preview?.kind !== "decision") return;
+    preview.pin = event.target.elements.pin.value;
+    try {
+      preview.pinMessage = matchDecisionPin(
+        preview.report.decision.digest,
+        preview.pin,
+      )
+        ? "Expected digest matches this decision."
+        : "Digest mismatch. The expected SHA-256 differs from this decision.";
+    } catch (error) {
+      preview.pinMessage =
+        "Could not check the expected digest. " + error.message;
+    }
+    app.querySelector("[data-pin-result]").textContent = preview.pinMessage;
+    return;
+  }
   act(async () => {
     const formElement = event.target;
     if (formElement.matches("[data-dispute-register]")) {
@@ -836,6 +920,17 @@ app.addEventListener("submit", (event) => {
   });
 });
 
+app.addEventListener("input", (event) => {
+  if (
+    preview?.kind === "decision" &&
+    event.target.matches('[data-check-pin] input[name="pin"]')
+  ) {
+    preview.pin = event.target.value;
+    preview.pinMessage = "";
+    app.querySelector("[data-pin-result]").textContent = "";
+  }
+});
+
 app.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || busy) return;
@@ -857,6 +952,13 @@ app.addEventListener("click", (event) => {
     }
     holder.insertAdjacentHTML("beforeend", customSource());
     holder.lastElementChild.querySelector("input").focus();
+    return;
+  }
+  if (action === "cancel" && preview?.kind === "decision") {
+    preview = null;
+    render();
+    status.textContent = "Decision packet dismissed.";
+    app.querySelector("[data-decision-file]").focus();
     return;
   }
   if (action === "remove-source") {
@@ -892,6 +994,20 @@ app.addEventListener("click", (event) => {
         "stable-desk-casebook.json",
         "application/json",
       );
+    if (action === "decision-export") {
+      const ref = Number(button.dataset.decisionRef);
+      if (!displayedCase?.decisions.some((d) => d.seq === ref))
+        throw Error("Select a visible decision to export.");
+      const packet = exportDecision(book, displayedCase.id, ref);
+      download(
+        JSON.stringify(packet),
+        packet.caseId +
+          "-decision-" +
+          packet.decisionHash.slice(0, 12) +
+          ".json",
+        "application/json",
+      );
+    }
     if (action === "case-export") {
       const pack = exportCase(book, caseId);
       download(JSON.stringify(pack), caseId + "-case.json", "application/json");
@@ -975,27 +1091,58 @@ app.addEventListener("change", (event) => {
     return;
   }
   const packageFile = event.target.matches("[data-case-file]");
-  if (!packageFile && !event.target.matches("[data-file]")) return;
+  const decisionFile = event.target.matches("[data-decision-file]");
+  if (!packageFile && !decisionFile && !event.target.matches("[data-file]"))
+    return;
   const file = event.target.files[0];
-  if (!file) return;
+  if (!file) {
+    preview = null;
+    render();
+    status.textContent = "";
+    return;
+  }
   act(async () => {
     const expected = book;
     preview = null;
     // Any previously previewed backup must become unavailable even if this file fails.
     render();
-    if (file.size > (packageFile ? MAX_PACKAGE_BYTES : MAX_BYTES))
+    if (
+      file.size >
+      (decisionFile
+        ? MAX_DECISION_BYTES
+        : packageFile
+          ? MAX_PACKAGE_BYTES
+          : MAX_BYTES)
+    )
       throw Error(
-        packageFile
-          ? "File exceeds the case package size limit."
-          : "Backup exceeds the casebook size limit.",
+        decisionFile
+          ? "File exceeds the decision packet size limit."
+          : packageFile
+            ? "File exceeds the case package size limit."
+            : "Backup exceeds the casebook size limit.",
       );
     // Reject non-UTF-8 and preserve input exactly for an archived peer file.
-    const raw = packageFile
-      ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-          await file.arrayBuffer(),
-        )
-      : await file.text();
-    if (packageFile) {
+    const raw =
+      packageFile || decisionFile
+        ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+            await file.arrayBuffer(),
+          )
+        : await file.text();
+    if (decisionFile) {
+      const packet = parseDecisionPacket(raw);
+      const latest = await readBook();
+      const day = dateNow();
+      preview = {
+        kind: "decision",
+        packet,
+        report: inspectDecision(packet, latest, day),
+        localTip: tip(latest),
+        comparedOn: day,
+        pin: "",
+        pinMessage: "",
+      };
+      status.textContent = "Decision packet inspected.";
+    } else if (packageFile) {
       const pack = parseCasePackage(raw);
       preview = {
         kind: "case",
@@ -1012,6 +1159,15 @@ app.addEventListener("change", (event) => {
         "Backup validated. Inspect the preview before restoring.";
     }
     render();
+    if (decisionFile) checkTip();
+  }).then(() => {
+    if (decisionFile) {
+      const selector =
+        preview?.kind === "decision"
+          ? "[data-decision-heading]"
+          : "[data-decision-file]";
+      app.querySelector(selector)?.focus();
+    }
   });
 });
 

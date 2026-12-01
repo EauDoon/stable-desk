@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-01
+
+### Added
+
+- Export a decision with the case history through its original sign-off. Inspect exact dated passages and open blockers from a file, even in an empty browser profile.
+- Compare a decision packet with the receiving browser's case and a separately recorded decision digest. The same read-only checks are available offline with `npm run decision:verify`.
+
 ## [5.4.0] - 2026-11-30
 
 ### Added
@@ -397,6 +404,8 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.5.0]: docs/CASEBOOK.md#verify-a-decision-at-sign-off
+[5.4.0]: docs/CASEBOOK.md#reconsider-an-adjudicated-dispute
 [5.3.0]: docs/CASEBOOK.md#adjudicate-diverging-evidence
 [5.2.0]: docs/CASEBOOK.md#hand-off-one-case
 [5.1.0]: docs/CASEBOOK.md#replace-a-source-that-moved
