@@ -36,7 +36,7 @@ Then try the main loop:
 3. **Decisions:** save a local assessment against the current evidence revisions.
 4. **Workspace & data:** export the workspace. The export is your backup and the only way to move work to another device.
 
-The current source version is 5.8.0. Release notes for every version are in the [changelog](CHANGELOG.md).
+The current source version is 5.9.0. Release notes for every version are in the [changelog](CHANGELOG.md).
 
 ## Using the desk
 
@@ -57,6 +57,8 @@ When a publisher corrects a document shared by several cases, use **Source corre
 If a required document becomes inaccessible, record the failed check, assign its retry and keep the previously cited passage. A linked reread restores access and records what the document now says. [Source access workflow](docs/CASEBOOK.md#record-and-recover-a-failed-source-check).
 
 Use **Evidence renewals** to see which dated passages need a fresh read before the case deadline. Select a source to compare its previous observation with a new one and return it for sign-off. [Plan evidence renewals](docs/CASEBOOK.md#plan-evidence-renewals).
+
+When a research question is concluded or withdrawn, archive the case to remove its routine work while retaining its signed evidence. Reactivate the same case if the question returns. [Case lifecycle](docs/CASEBOOK.md#archive-and-reactivate-a-case).
 
 To review exactly what was known at sign-off, download a decision packet from its decision history. The recipient can inspect the cited passages, check a separately recorded digest, and compare the packet with local history without saving anything. Verify a decision packet offline with `npm run decision:verify -- decision.json`. [Decision-time evidence](docs/CASEBOOK.md#verify-a-decision-at-sign-off).
 

@@ -151,6 +151,7 @@ export function renewalPlan(book, on = today(), withinDays = 7) {
   );
   const rows = [];
   for (const item of replay(book)) {
+    if (item.archived) continue;
     for (const { source, latest, access } of assess(item, on).coverage) {
       if (latest?.stance !== "supports" || access || latest.observed > on)
         continue;
@@ -223,10 +224,29 @@ export function assess(item, on = today()) {
       status = "reopened";
     else status = decision.disposition === "hold" ? "held" : "current";
   }
+  if (item.archived)
+    return { blockers, coverage, status: "archived", evidenceStatus: status };
   return { blockers, coverage, status };
 }
 
+export function archiveBlockers(item) {
+  const reasons = [];
+  for (const issue of item.issues)
+    if (!issue.resolution) reasons.push(`Open escalation: ${issue.issueId}`);
+  for (const source of item.sources) {
+    const attempt = openAccess(item, source.id);
+    if (attempt)
+      reasons.push(`Open access retry: ${source.id} · ${attempt.attemptId}`);
+  }
+  for (const dispute of item.disputes)
+    if (!dispute.resolution)
+      reasons.push(`Open disputed branch: ${dispute.incomingTip}`);
+  return reasons;
+}
+
 const schema = {
+  archive: ["retirementId", "kind", "reason"],
+  reactivate: ["retirementId", "owner", "due", "reason"],
   open: ["title", "question", "owner", "due", "maxAge", "sources"],
   capture: ["sourceId", "observed", "locator", "excerpt", "stance"],
   "access-failure": ["sourceId", "attemptId", "kind", "owner", "due", "reason"],
@@ -307,6 +327,8 @@ function apply(cases, event, history, budget, depth, scopes) {
       minPublishers: minimum,
       id: c.caseId,
       captures: [],
+      archived: null,
+      retirements: [],
       accessAttempts: [],
       issues: [],
       decisions: [],
@@ -319,6 +341,10 @@ function apply(cases, event, history, budget, depth, scopes) {
     return;
   }
   requireThat(item, "Unknown case.");
+  requireThat(
+    !item.archived || c.type === "reactivate",
+    "Reactivate this archived case before changing its review.",
+  );
   if (Object.hasOwn(c, "sourceId")) {
     requireThat(
       item.sources.some((s) => s.id === c.sourceId),
@@ -485,6 +511,46 @@ function apply(cases, event, history, budget, depth, scopes) {
         reconsiderDispute(item, record, scoped, signed);
       else closeDispute(item, record, scoped, person, signed);
     }
+  } else if (c.type === "archive") {
+    id(c.retirementId, "retirement");
+    requireThat(
+      !item.retirements.some((r) => r.retirementId === c.retirementId),
+      "Retirement ID already exists.",
+    );
+    choice(c.kind, ["concluded", "withdrawn"], "retirement outcome");
+    const duties = archiveBlockers(item);
+    requireThat(
+      !duties.length,
+      `Finish outstanding work before archiving. ${duties.join(" · ")}`,
+    );
+    requireThat(
+      c.kind !== "concluded" || assess(item, when).status === "current",
+      "Concluding a case requires a current accepted decision.",
+    );
+    const retirement = {
+      ...record,
+      owner: item.owner,
+      due: item.due,
+      decisionSeq: item.decisions.at(-1)?.seq ?? null,
+      reactivation: null,
+    };
+    item.retirements.push(retirement);
+    item.archived = retirement;
+    return;
+  } else if (c.type === "reactivate") {
+    requireThat(
+      item.archived && item.archived.retirementId === c.retirementId,
+      "Choose the current retirement record to reactivate this case.",
+    );
+    label(c.owner, "case owner", 80);
+    requireThat(
+      day(c.due) >= when,
+      "New review deadline precedes reactivation.",
+    );
+    item.archived.reactivation = record;
+    item.archived = null;
+    item.owner = c.owner;
+    item.due = c.due;
   } else if (c.type === "reschedule") {
     label(c.owner, "case owner", 80);
     requireThat(
@@ -715,6 +781,7 @@ export function queue(book, on = today()) {
   day(on);
   const rows = [];
   for (const item of replay(book)) {
+    if (item.archived) continue;
     const common = { caseId: item.id, title: item.title };
     for (const issue of item.issues.filter((i) => !i.resolution))
       rows.push({
@@ -785,6 +852,22 @@ export function brief(book, caseId, on = today()) {
     "Open review requirements",
     ...(result.blockers.length ? result.blockers : ["None"]),
   );
+  if (item.retirements.length) {
+    lines.push("", "Case retirement history");
+    for (const r of item.retirements) {
+      lines.push(
+        `#${r.seq} · ${r.at} · ${r.actor} · ${r.kind} · ${r.retirementId}: ${r.reason}`,
+        `Owner at retirement: ${r.owner} · review due ${r.due} · last decision ${r.decisionSeq === null ? "none" : "#" + r.decisionSeq}`,
+      );
+      if (r.reactivation) {
+        const resumed = r.reactivation;
+        lines.push(
+          `Reactivated at #${resumed.seq} · ${resumed.at} · ${resumed.actor}: ${resumed.reason}`,
+          `Assigned to ${resumed.owner} · due ${resumed.due}`,
+        );
+      } else lines.push("Case remains archived.");
+    }
+  }
   const renewals = item.captures.filter((c) => c.renewalOf);
   if (renewals.length) {
     lines.push("", "Evidence renewals");

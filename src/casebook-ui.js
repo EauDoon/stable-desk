@@ -52,6 +52,7 @@ import {
   accessHistory,
   failureTarget,
 } from "./source-access-ui.js";
+import { retirementPanel, refreshRetirement } from "./case-retirement-ui.js";
 import { createRenewals } from "./evidence-renewal-ui.js";
 import { createNoticeTool } from "./source-notice-ui.js";
 import { uuid } from "./workspace.js";
@@ -501,7 +502,8 @@ function assignmentForm(item) {
 
 function decisionSummary(item, assessment) {
   return `<h3>Decision status</h3><p><strong data-assessment>${esc(assessment.status)}</strong></p>
-    ${assessment.blockers.length ? `<div class="cb-block"><strong>Open review conditions</strong>${list(assessment.blockers.map(esc), "")}</div>` : ""}
+    ${item.archived ? `<p class="cb-meta">Evidence assessment on the displayed review date · ${esc(assessment.evidenceStatus)}</p>` : ""}
+    ${assessment.blockers.length ? `<div class="cb-block"><strong>${item.archived ? "Evidence conditions" : "Open review conditions"}</strong>${list(assessment.blockers.map(esc), "")}</div>` : ""}
     ${coverage(item, assessment)}`;
 }
 
@@ -516,6 +518,7 @@ function casePanel(current) {
     ? replay(book, through).find((c) => c.id === current.id)
     : current;
   displayedCase = item;
+  const readOnly = historical || Boolean(item.archived);
   const assessment = assess(
     item,
     historical ? eventTime(book.events[through - 1]).slice(0, 10) : dateNow(),
@@ -555,15 +558,16 @@ function casePanel(current) {
     <details data-basis="${esc(d.seq)}"><summary>Evidence used for decision #${esc(d.seq)}</summary><div></div></details>`,
   );
   return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
-    <p>${esc(item.question)}</p><p class="cb-meta">Owner ${esc(item.owner)} · due ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
+    <p>${esc(item.question)}</p><p class="cb-meta">${item.archived ? "Last active owner" : "Owner"} ${esc(item.owner)} · ${item.archived ? "prior review due" : "due"} ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
     <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button> <button class="button" data-action="case-export">Download case package</button>'}</div>
     ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(eventTime(book.events[through - 1]))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(book.events[through - 1].at) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
-    <div data-summary>${decisionSummary(item, assessment)}</div>${sourceAccess(item, historical)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
+    ${retirementPanel(item, assessment.status, historical, dateNow())}
+    <div data-summary>${decisionSummary(item, assessment)}</div>${sourceAccess(item, readOnly)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
     ${disputeLedger(item)}
     ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
-    ${historical ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
+    ${readOnly ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
 }
 
 const packageOutcomes = {
@@ -603,7 +607,7 @@ function forkDetails(result) {
   );
   return `<p>First differing case event #${result.common + 1}</p>${list(fields, "The event records differ.")}
     <details data-first-conflict><summary>Inspect conflicting records</summary><div></div></details>
-    ${through === null ? registration(result, alreadyRegistered) : "<p>Return to the current case record to register a dispute.</p>"}`;
+    ${item.archived ? "<p>Reactivate the archived case before registering a dispute.</p>" : through === null ? registration(result, alreadyRegistered) : "<p>Return to the current case record to register a dispute.</p>"}`;
 }
 
 function caseImport() {
@@ -615,6 +619,7 @@ function caseImport() {
       (result.status === "new" || result.status === "extend");
     detail = `<section class="cb-block" aria-label="Case package preview"><h3>${esc(packageOutcomes[result.status])}</h3>
       <p><strong>${esc(result.title)}</strong> · ${esc(result.caseId)}</p>
+      <p>Case lifecycle · ${result.archived ? "archived" : "active"} (incoming package)</p>
       <p>Local events · ${esc(result.localCount)}. Incoming events · ${esc(result.incomingCount)}. Shared events · ${esc(result.common)}.</p>
       <p>Decisions · ${esc(result.decisions)}. Source replacements · ${esc(result.replacements)}. Open escalations · ${esc(result.openEscalations)}.${result.pendingAccess ? ` Pending access retries · ${esc(result.pendingAccess)}.` : ""}</p>
       <p class="cb-meta">Package digest · ${esc(result.tip)}</p>
@@ -689,9 +694,12 @@ function refreshDay() {
   }
   const sidebar = app.querySelector("aside");
   if (sidebar) sidebar.outerHTML = portfolio(cases);
-  const summary = app.querySelector("[data-summary]");
-  if (through === null && current && summary)
-    summary.innerHTML = decisionSummary(current, assess(current));
+  if (through === null && current) {
+    const assessment = assess(current, renderedDay);
+    refreshRetirement(app, assessment.status, renderedDay);
+    const summary = app.querySelector("[data-summary]");
+    if (summary) summary.innerHTML = decisionSummary(current, assessment);
+  }
   for (const form of app.querySelectorAll(
     'form[data-type="reconsider"], form[data-type="adjudicate"]',
   )) {
@@ -814,6 +822,7 @@ function readCommand(formElement) {
     };
   }
   const cmd = { ...Object.fromEntries(fields), caseId, type };
+  if (type === "archive") cmd.retirementId = "R-" + uuid();
   if (type === "access-failure") cmd.attemptId = "A-" + uuid();
   if (type === "escalate") cmd.issueId = "I-" + uuid();
   return cmd;
@@ -857,7 +866,7 @@ app.addEventListener(
           displayedCase,
           dispute,
           timelineForDisplay().events,
-          through !== null,
+          through !== null || Boolean(displayedCase.archived),
         );
       }
     }
@@ -876,7 +885,12 @@ app.addEventListener(
       const d = shownDispute(node);
       const journal = timelineForDisplay();
       if (node.hasAttribute("data-reconsider-entry")) {
-        if (!holder.querySelector("form") && through === null && d.resolution)
+        if (
+          !holder.querySelector("form") &&
+          through === null &&
+          !displayedCase.archived &&
+          d.resolution
+        )
           holder.innerHTML = reconsiderForm(displayedCase, d, journal.events);
       } else if (node.hasAttribute("data-challenge-evidence")) {
         const challenge = d.reconsiderations.find(
