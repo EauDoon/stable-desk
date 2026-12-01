@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-01
+
+### Added
+
+- Look up a document correction across the casebook. Inspect its active and retired references, the latest observation and the original passage cited by the last decision that used each source.
+- File source-specific follow-ups for selected cases in one local transaction. The queue uses the case owners and selected deadline. A repeated notice shows its open or resolved work and preserves prior decisions and earlier packets.
+
 ## [5.5.0] - 2026-12-01
 
 ### Added
@@ -404,6 +411,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.6.0]: docs/CASEBOOK.md#triage-a-source-correction
 [5.5.0]: docs/CASEBOOK.md#verify-a-decision-at-sign-off
 [5.4.0]: docs/CASEBOOK.md#reconsider-an-adjudicated-dispute
 [5.3.0]: docs/CASEBOOK.md#adjudicate-diverging-evidence

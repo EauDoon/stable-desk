@@ -3,6 +3,7 @@
 // journal intact; a stale reader must explicitly reload before retrying.
 import { append, emptyBook, serializeBook, validateBook } from "./casebook.js";
 
+import { fileNotice } from "./source-notice.js";
 import { reconcileCase, recordDispute } from "./case-package.js";
 
 const DB = "stable-desk-source-casebook";
@@ -88,5 +89,12 @@ export function registerDispute(expected, pack, review) {
   return access((current) => {
     compare(current, expected);
     return recordDispute(current, pack, review);
+  });
+}
+
+export function saveNotice(expected, notice, selected, details) {
+  return access((current) => {
+    compare(current, expected);
+    return fileNotice(current, notice, selected, details);
   });
 }
