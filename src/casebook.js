@@ -67,7 +67,7 @@ function instant(value) {
 function choice(value, choices, name) {
   requireThat(choices.includes(value), `Unknown ${name}.`);
 }
-function sourceURL(source) {
+export function sourceURL(source) {
   label(source.url, "source URL", 1500);
   let url;
   try {
@@ -564,6 +564,14 @@ function appendBatch(book, records, receivedAt) {
 }
 export function append(book, command, at = new Date().toISOString()) {
   return appendBatch(book, [{ command }], at);
+}
+// Apply an entire local review action before returning a new immutable journal.
+export function appendCommands(book, commands, at = new Date().toISOString()) {
+  return appendBatch(
+    book,
+    commands.map((command) => ({ command })),
+    at,
+  );
 }
 export function appendCaseSuffix(book, suffix, receivedAt) {
   return appendBatch(

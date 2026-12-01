@@ -36,7 +36,7 @@ Then try the main loop:
 3. **Decisions:** save a local assessment against the current evidence revisions.
 4. **Workspace & data:** export the workspace. The export is your backup and the only way to move work to another device.
 
-The current source version is 5.5.0. Release notes for every version are in the [changelog](CHANGELOG.md).
+The current source version is 5.6.0. Release notes for every version are in the [changelog](CHANGELOG.md).
 
 ## Using the desk
 
@@ -51,6 +51,8 @@ The public baseline is dated **November 27, 2026** (`2026-11-27.generic.3`). It 
 Open **Review casebook** from the research desk or Source review, or visit [casebook.html](casebook.html). Register the question, sources, owner and review policy. Record dated observations and compare revisions. Route contradictions to a named reviewer with a deadline. Resolving an escalation requires follow-up evidence on the same source. A second named reviewer can accept the evidence when all of the case’s conditions are met.
 
 Use the queue for overdue work and escalations. An accepted finding reopens when its evidence changes or expires. Inspect its earlier basis, hand over the case with a reason, or export a cited text brief. When a document moves, **Replace a required source** previews affected observations, decisions and open escalations. The successor needs fresh evidence and past decisions keep their exact original citations. Use **Download case package** to transfer just the current case and its evidence. The recipient can preview the incoming history, append a matching extension or inspect a fork. A reviewer can register conflicting evidence, preserve both originals, and have another reviewer adjudicate the disagreement against exact citations from each branch. When new evidence calls a ruling into question, open **Reconsider this ruling**, cite the new passage and record why it matters. The original ruling stays available alongside subsequent hearings.
+
+When a publisher corrects a document shared by several cases, use **Source correction notices** to find active references and earlier citations. Select the cases that need follow-up. Each owner receives a local work-queue item tied to their case’s source. [Source notice workflow](docs/CASEBOOK.md#triage-a-source-correction).
 
 To review exactly what was known at sign-off, download a decision packet from its decision history. The recipient can inspect the cited passages, check a separately recorded digest, and compare the packet with local history without saving anything. Verify a decision packet offline with `npm run decision:verify -- decision.json`. [Decision-time evidence](docs/CASEBOOK.md#verify-a-decision-at-sign-off).
 
