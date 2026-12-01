@@ -85,6 +85,7 @@ function impactRows(item, identity, on) {
     title: item.title,
     owner: item.owner,
     status,
+    archived: Boolean(item.archived),
     source,
     role: activeIds.has(source.id) ? "active" : "retired",
     latestCapture: mostRecent.get(source.id) ?? null,
@@ -130,13 +131,20 @@ export function fileNotice(
     throw Error("Explain the required follow-up in 1–800 characters.");
   const impact = previewNotice(book, notice, at.slice(0, 10));
   const active = new Map(
-    impact.matches.filter((m) => m.role === "active").map((m) => [m.caseId, m]),
+    impact.matches
+      .filter((m) => m.role === "active" && !m.archived)
+      .map((m) => [m.caseId, m]),
   );
   const commands = [];
   for (const caseId of selected) {
     const row = active.get(caseId);
-    if (!row)
+    if (!row) {
+      if (impact.matches.some((m) => m.caseId === caseId && m.archived))
+        throw Error(
+          "A selected case is archived. Reactivate it before filing a follow-up.",
+        );
       throw Error("A selected case has no active reference to this document.");
+    }
     if (row.noticeState === "conflict")
       throw Error(
         "A different escalation already uses this notice ID. Review the case.",

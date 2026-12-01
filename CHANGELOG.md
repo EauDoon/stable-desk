@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.9.0] - 2026-12-01
+
+### Added
+
+- Archive a concluded review or withdraw an obsolete question. The case leaves the work queue and evidence renewal list. Its notice citations, evidence, decisions and exports remain available. Open escalations, access retries and disputes must be resolved before either kind of retirement.
+- Reactivate the current retirement record with an owner, deadline and reason. Each retirement and reactivation stays in the history and travels with the case. A reactivated finding requires fresh sign-off against the evidence available at that time.
+
 ## [5.8.0] - 2026-12-01
 
 ### Added
@@ -425,6 +432,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.9.0]: docs/CASEBOOK.md#archive-and-reactivate-a-case
 [5.8.0]: docs/CASEBOOK.md#plan-evidence-renewals
 [5.7.0]: docs/CASEBOOK.md#record-and-recover-a-failed-source-check
 [5.6.0]: docs/CASEBOOK.md#triage-a-source-correction
