@@ -46,6 +46,7 @@ import {
   decisionInspector,
   recipientComparison,
 } from "./decision-packet-ui.js";
+import { createNoticeTool } from "./source-notice-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -65,6 +66,18 @@ let renderedDay;
 let readingTip = false;
 let tipQueued = false;
 const external = document.querySelector("#cb-external");
+const notices = createNoticeTool({
+  current: () => book,
+  today: dateNow,
+  run: act,
+  saved(next) {
+    book = next;
+    preview = null;
+    notifySaved();
+    render();
+    status.textContent = "Source notice follow-ups filed.";
+  },
+});
 let channel;
 try {
   channel = new BroadcastChannel("stable-desk-casebook-updates");
@@ -561,6 +574,8 @@ function render(focus = false) {
     decisionInspector(preview) +
     caseImport() +
     backup();
+  app.firstElementChild.after(notices.element);
+  notices.refresh(renderedDay, through !== null);
   if (focus) app.querySelector("[data-case-heading]")?.focus();
 }
 
@@ -572,6 +587,7 @@ function refreshDay() {
   const current = cases.find((c) => c.id === caseId);
   const priorDay = renderedDay;
   renderedDay = dateNow();
+  notices.refresh(renderedDay, through !== null);
   if (preview?.kind === "decision") {
     comparisonPending();
     checkTip();

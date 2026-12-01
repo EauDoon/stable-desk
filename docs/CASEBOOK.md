@@ -142,3 +142,30 @@ The second command exits unsuccessfully if the pin differs. Both commands leave 
 Use the [nine-event fixture](../tests/compat/5.3-ruled-case.json) in a disposable browser. Its original 7,534-byte case package includes a reviewed edition at decision #8 and a later contradictory observation at #9. On 5.4 the historical decision was visible, but both export controls disappeared there; exporting from the current view included #9. The acceptance threshold was to export the actual #8 basis, verify it independently and recover the same file after interleaved transfer without exposing #9 or changing the receiving case.
 
 The compact #8 packet is 7,206 UTF-8 bytes. The decision digest is `e1b77022bde595d8bb9c503f24b6bd2d1543e9c0cf20b7bc8b188a0fba9a3f74`. Its source S points to capture #4, “Local copy” in App. A. A different rationale can produce the same case title and decision number while failing that external pin and comparing as a fork. Run `node --test tests/decision-packet.test.mjs` for these controls and `npm run test:browser -- tests/decision-packet.spec.js` for both viewports.
+
+## Triage a source correction
+
+When a publisher issues an erratum or you discover a changed passage, open **Source correction notices** in the casebook. Enter the document URL used by your cases and a stable notice reference, such as a publisher's erratum number. **Preview notice impact** lists the cases that registered that document. The lookup reads only this browser’s journal. The notice panel always describes the current portfolio, including while an individual case displays a historical cutoff. Return to the current case record to file follow-ups.
+
+An **active** reference identifies a required source in the case today. A **retired** reference gives its current successor and any earlier decision that cited the retired edition. The latest observation may differ from the passage originally cited. Inspect the decision date, reviewer, citation and source locator before selecting cases. If a decision had no observation for that source, it contributes no signed passage. Workspace event numbers refer to the currently open journal.
+
+Only active cases with an unfiled notice can be selected. Enter the follow-up reason, reviewer, due date and severity, then choose **File selected follow-ups**. One local transaction creates an ordinary source escalation for each chosen case, assigned to that case's owner. New work reopens a current finding. The earlier sign-off and its decision packet keep their original evidence. The reviewer can inspect the work queue, record a fresh capture and have another reviewer resolve the escalation in the case. Filing and resolution do not replace the existing decision.
+
+Use the same URL and case-sensitive notice reference when resuming work. The preview distinguishes open and resolved tickets; another delivery does not duplicate or reopen either. A different correction should get its own reference. The app follows ordinary URL parsing, including host case and default port normalization, and drops the fragment. The path and query remain part of the document identity. An alias URL or different edition at another address requires a separate lookup. A prior URL that returns to scope remains the same document for notice tracking.
+
+A concurrent edit requires refreshing the preview before filing. Invalid selections, identifier conflicts and journal limits leave the whole selection unsaved. The original URL comes from the source recorded on each case; the notice reference and follow-up instruction remain in the ticket. Filing records a human review request. It does not verify the correction's content or contact the publisher. Full backups restore the portfolio view. A single-case package carries only that case and its ticket. Existing 5.5 readers can load and act on these ordinary escalations.
+
+### Reproduce the impact review
+
+The [5.5 fixture](../tests/compat/5.5-source-notice.json) has five independent cases and 19 events. SHA-256 is `2dca8f213e5647447d36bea558df59cd514e7262554871d881888698e1cd9eb7`. Preview `https://fixture.example/operating-rules?edition=2` under reference `CORR-17`. The test oracle uses original journal positions:
+
+| Case | Expected evidence |
+|---|---|
+| A | Active SRC-A; latest observation #19, while decision #11 cites #6 |
+| B | Active SRC-B; decision #12 cites observation #7 |
+| C | Retired SRC-C; decision #13 cites #8, and newer decision #18 uses C-NEXT |
+| D, E | Different path and different edition query respectively; neither appears |
+
+On 5.5 a browser could file an escalation only inside an individual case. Filing inside B added one B event; A received none and no portfolio notice lookup existed. The acceptance threshold was to find the two active dependencies and one retired citation from the source URL, let the reviewer select B and later A, preserve independent sign-offs, and recover the resulting tickets in a clean profile. Reusing the closed B ticket, accidentally selecting C, changing the saved journal in another tab, or exceeding capacity must never create a partial or duplicate filing.
+
+Run `node --test tests/source-notice.test.mjs` for the raw event comparison, replacement lineage and transaction boundaries. Run `npm run test:browser -- tests/source-notice.spec.js` for the desktop and mobile workflow.
