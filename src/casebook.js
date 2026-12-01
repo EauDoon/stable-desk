@@ -127,6 +127,12 @@ export function emptyBook() {
 }
 export const serializeBook = (book) => JSON.stringify(book);
 
+// Access is tracked against the registered edition, independently of its content.
+export function openAccess(item, sourceId) {
+  const latest = item.accessAttempts.findLast((a) => a.sourceId === sourceId);
+  return latest && !latest.recovery && !latest.retiredBy ? latest : null;
+}
+
 export function assess(item, on = today()) {
   day(on);
   const blockers = [],
@@ -140,6 +146,9 @@ export function assess(item, on = today()) {
       : null;
     let condition = latest?.stance ?? "missing";
     if (age !== null && (age > item.maxAge || age < 0)) condition = "stale";
+    const contentCondition = condition;
+    const access = openAccess(item, source.id);
+    if (access) condition = "access-failed";
     if (condition !== "supports") blockers.push(`${source.id}: ${condition}`);
     else {
       publishers.add(person(source.publisher));
@@ -147,7 +156,7 @@ export function assess(item, on = today()) {
         new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""),
       );
     }
-    return { source, latest, condition };
+    return { source, latest, condition, contentCondition, access };
   });
   const minimum = item.minPublishers;
   if (publishers.size < minimum || hosts.size < minimum)
@@ -174,6 +183,7 @@ export function assess(item, on = today()) {
 const schema = {
   open: ["title", "question", "owner", "due", "maxAge", "sources"],
   capture: ["sourceId", "observed", "locator", "excerpt", "stance"],
+  "access-failure": ["sourceId", "attemptId", "kind", "owner", "due", "reason"],
   escalate: ["issueId", "sourceId", "severity", "owner", "due", "reason"],
   resolve: ["issueId", "reason"],
   decide: ["disposition", "reason"],
@@ -202,10 +212,11 @@ function apply(cases, event, history, budget, depth, scopes) {
     c && Object.hasOwn(schema, c.type),
     "Unknown casebook operation.",
   );
-  const extra =
-    c.type === "open" && Object.hasOwn(c, "minPublishers")
-      ? ["minPublishers"]
-      : [];
+  const extra = [];
+  if (c.type === "open" && Object.hasOwn(c, "minPublishers"))
+    extra.push("minPublishers");
+  if (c.type === "capture" && Object.hasOwn(c, "retryOf"))
+    extra.push("retryOf");
   fields(c, ["type", "caseId", "actor", ...schema[c.type], ...extra]);
   id(c.caseId, "case");
   label(c.actor, "reviewer", 80);
@@ -248,6 +259,7 @@ function apply(cases, event, history, budget, depth, scopes) {
       minPublishers: minimum,
       id: c.caseId,
       captures: [],
+      accessAttempts: [],
       issues: [],
       decisions: [],
       assignments: [],
@@ -279,14 +291,50 @@ function apply(cases, event, history, budget, depth, scopes) {
       !latest || c.observed >= latest.observed,
       "Observation predates the last observation for this source.",
     );
+    let recovery = null;
+    if (Object.hasOwn(c, "retryOf")) {
+      id(c.retryOf, "retry attempt");
+      recovery = openAccess(item, c.sourceId);
+      requireThat(
+        recovery && recovery.attemptId === c.retryOf,
+        "Select the current failed attempt for this exact source.",
+      );
+      requireThat(
+        c.observed >= recovery.at.slice(0, 10) &&
+          Date.parse(when) - Date.parse(c.observed) <= item.maxAge * DAY,
+        "Recovery needs a fresh observation dated on or after the failed attempt.",
+      );
+    }
     requireThat(
-      !latest ||
+      recovery ||
+        !latest ||
         ["observed", "locator", "excerpt", "stance"].some(
           (k) => latest[k] !== c[k],
         ),
       "Observation duplicates the latest entry.",
     );
     item.captures.push(record);
+    if (recovery) recovery.recovery = record;
+  } else if (c.type === "access-failure") {
+    id(c.attemptId, "access attempt");
+    requireThat(
+      !item.accessAttempts.some((a) => a.attemptId === c.attemptId),
+      "Access attempt ID already exists in this case.",
+    );
+    choice(c.kind, ["unavailable", "restricted", "removed"], "access result");
+    label(c.owner, "retry owner", 80);
+    requireThat(
+      day(c.due) >= when,
+      "Retry deadline precedes the failed access check.",
+    );
+    const previous = openAccess(item, c.sourceId);
+    if (previous) previous.supersededBy = c.attemptId;
+    item.accessAttempts.push({
+      ...record,
+      supersededBy: null,
+      retiredBy: null,
+      recovery: null,
+    });
   } else if (c.type === "escalate") {
     id(c.issueId, "escalation");
     requireThat(
@@ -347,6 +395,9 @@ function apply(cases, event, history, budget, depth, scopes) {
         transferredIssues.push(issue.issueId);
       }
     }
+    const pendingAccess = openAccess(item, c.sourceId);
+    if (pendingAccess)
+      pendingAccess.retiredBy = { sourceId: c.source.id, seq, at };
     item.sources = nextScope;
     item.replacements.push({ ...record, previousSource, transferredIssues });
   } else if (["dispute", "adjudicate", "reconsider"].includes(c.type)) {
@@ -608,6 +659,19 @@ export function queue(book, on = today()) {
           issue.severity === "critical" ? 0 : issue.severity === "high" ? 1 : 2,
       });
     const result = assess(item, on);
+    for (const { source, access } of result.coverage) {
+      if (access)
+        rows.push({
+          ...common,
+          kind: "access-retry",
+          sourceId: source.id,
+          attemptId: access.attemptId,
+          owner: access.owner,
+          due: access.due,
+          reason: `Retry source access: ${source.id} · ${access.kind} · ${access.reason}`,
+          priority: access.due <= on ? 2 : 3,
+        });
+    }
     if (result.status !== "current" || item.due <= on)
       rows.push({
         ...common,
@@ -654,6 +718,33 @@ export function brief(book, caseId, on = today()) {
     "Open review requirements",
     ...(result.blockers.length ? result.blockers : ["None"]),
   );
+  if (item.accessAttempts.length) {
+    lines.push("", "Source access checks");
+    const sources = new Map(
+      [...item.sources, ...item.replacements.map((r) => r.previousSource)].map(
+        (source) => [source.id, source],
+      ),
+    );
+    for (const check of item.accessAttempts) {
+      const source = sources.get(check.sourceId);
+      lines.push(
+        `#${check.seq} · ${check.at} · ${check.actor} · ${check.sourceId} · ${source.url} · ${check.kind}: ${check.reason}`,
+        `Attempt ${check.attemptId} · retry owner ${check.owner} · due ${check.due}`,
+      );
+      if (check.recovery) {
+        const r = check.recovery;
+        lines.push(
+          `Access restored by capture #${r.seq} · ${r.at} · ${r.actor} · observed ${r.observed} · ${r.stance} · ${r.locator}: ${r.excerpt}`,
+        );
+      } else if (check.supersededBy)
+        lines.push(`Superseded by attempt ${check.supersededBy}`);
+      else if (check.retiredBy)
+        lines.push(
+          `Source retired at #${check.retiredBy.seq}; successor ${check.retiredBy.sourceId}`,
+        );
+      else lines.push("Retry pending");
+    }
+  }
   lines.push("", "Escalations");
   for (const issue of item.issues) {
     lines.push(

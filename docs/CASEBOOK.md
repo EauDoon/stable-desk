@@ -169,3 +169,20 @@ The [5.5 fixture](../tests/compat/5.5-source-notice.json) has five independent c
 On 5.5 a browser could file an escalation only inside an individual case. Filing inside B added one B event; A received none and no portfolio notice lookup existed. The acceptance threshold was to find the two active dependencies and one retired citation from the source URL, let the reviewer select B and later A, preserve independent sign-offs, and recover the resulting tickets in a clean profile. Reusing the closed B ticket, accidentally selecting C, changing the saved journal in another tab, or exceeding capacity must never create a partial or duplicate filing.
 
 Run `node --test tests/source-notice.test.mjs` for the raw event comparison, replacement lineage and transaction boundaries. Run `npm run test:browser -- tests/source-notice.spec.js` for the desktop and mobile workflow.
+
+
+## Record and recover a failed source check
+
+Open the current case and expand **Record a failed access check**. Choose the exact required source and describe what happened on this check. Assign a retry owner and UTC due date. The case keeps the last dated passage, its relation to the question and every signed citation. The current coverage row shows the failed check separately. Its own queue item identifies the retry owner. An open attempt prevents acceptance even when the most recent passage supported the question.
+
+Use **Source access history** to inspect the URL, check time, recorder, reason and retry. A second failed check of that edition supersedes the first. The queue keeps only the latest assignment for each affected source. To finish it, choose **Record recovery for** that source and enter a dated passage, locator, stance and reviewer. A recovery must target the currently pending attempt and use fresh evidence observed on or after its check day. An ordinary capture, an earlier attempt or a capture of another source leaves that retry pending. A linked contradictory reread restores access and keeps acceptance blocked. A supporting reread makes the case eligible for a fresh sign-off when the other requirements are met.
+
+Replacing the source retires its pending retry on the old URL. The successor starts with missing evidence. **View at event** reconstructs access and passages through the selected event. A text handover and a case package retain the attempt and its outcome. Held decision packets show failing access as it stood at sign-off.
+
+### Evidence, dates and compatibility
+
+These records describe checks entered by a human. Stable Desk makes no request to the source URL. The device's UTC save time is the check time. Enter a new check when reporting late. Supersession and recovery apply from their saved events. A later package import preserves those original event times even in a receiving journal containing other cases. Observation dates are whole UTC days, and same-day passages can predate a failed check within that day. The explicit link is the reviewer's assertion that they reread the document for this retry. Reviewer names and access findings are self-reported.
+
+The unchanged 5.6 client produced the [nine-event casebook](../tests/compat/5.6-access-casebook.json), SHA-256 `30687692530b1c1db749df01dad519ec1c3c8d32ecd7a72d0deed4ead4bdad79`. The later accepted decision at workspace event #9 cited MANUAL #7 and ANNEX #4. Existing generic escalation reopened the decision but left both sources supporting in the matrix. The source-access tests check those raw references through failures, replacement, restoration and transfer. One-case packages and text handovers use case-local numbering, which omits the interleaved sibling event.
+
+Open earlier journals directly in 5.7. The first access failure or linked retry requires a 5.7-or-later reader for that journal or package. Keep an older backup if it must open in an older client. The casebook uses the existing transaction, size limits and recovery rules. Reproduce with `node --test tests/source-access.test.mjs` and `npx --no-install playwright test tests/source-access.spec.js`.

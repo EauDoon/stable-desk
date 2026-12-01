@@ -3,6 +3,7 @@ import {
   appendCaseSuffix,
   caseJournal,
   MAX_BYTES,
+  openAccess,
   replay,
   serializeBook,
 } from "./casebook.js";
@@ -96,6 +97,7 @@ function plan(book, pack, now) {
     replacements: item.replacements.length,
     decisions: item.decisions.length,
     openEscalations: item.issues.filter((i) => !i.resolution).length,
+    pendingAccess: item.sources.filter((s) => openAccess(item, s.id)).length,
     openDisputes: item.disputes.filter((d) => !d.resolution).length,
     tip: incoming.at(-1).hash,
     problem: null,
@@ -146,6 +148,7 @@ export function inspectCase(pack) {
     replacements: item.replacements.length,
     decisions: item.decisions.length,
     openEscalations: item.issues.filter((issue) => !issue.resolution).length,
+    pendingAccess: item.sources.filter((s) => openAccess(item, s.id)).length,
     openDisputes: item.disputes.filter((d) => !d.resolution).length,
   };
 }

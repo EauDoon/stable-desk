@@ -36,7 +36,7 @@ Then try the main loop:
 3. **Decisions:** save a local assessment against the current evidence revisions.
 4. **Workspace & data:** export the workspace. The export is your backup and the only way to move work to another device.
 
-The current source version is 5.6.0. Release notes for every version are in the [changelog](CHANGELOG.md).
+The current source version is 5.7.0. Release notes for every version are in the [changelog](CHANGELOG.md).
 
 ## Using the desk
 
@@ -53,6 +53,8 @@ Open **Review casebook** from the research desk or Source review, or visit [case
 Use the queue for overdue work and escalations. An accepted finding reopens when its evidence changes or expires. Inspect its earlier basis, hand over the case with a reason, or export a cited text brief. When a document moves, **Replace a required source** previews affected observations, decisions and open escalations. The successor needs fresh evidence and past decisions keep their exact original citations. Use **Download case package** to transfer just the current case and its evidence. The recipient can preview the incoming history, append a matching extension or inspect a fork. A reviewer can register conflicting evidence, preserve both originals, and have another reviewer adjudicate the disagreement against exact citations from each branch. When new evidence calls a ruling into question, open **Reconsider this ruling**, cite the new passage and record why it matters. The original ruling stays available alongside subsequent hearings.
 
 When a publisher corrects a document shared by several cases, use **Source correction notices** to find active references and earlier citations. Select the cases that need follow-up. Each owner receives a local work-queue item tied to their case’s source. [Source notice workflow](docs/CASEBOOK.md#triage-a-source-correction).
+
+If a required document becomes inaccessible, record the failed check, assign its retry and keep the previously cited passage. A linked reread restores access and records what the document now says. [Source access workflow](docs/CASEBOOK.md#record-and-recover-a-failed-source-check).
 
 To review exactly what was known at sign-off, download a decision packet from its decision history. The recipient can inspect the cited passages, check a separately recorded digest, and compare the packet with local history without saving anything. Verify a decision packet offline with `npm run decision:verify -- decision.json`. [Decision-time evidence](docs/CASEBOOK.md#verify-a-decision-at-sign-off).
 
