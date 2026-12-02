@@ -244,7 +244,119 @@ export function archiveBlockers(item) {
   return reasons;
 }
 
+function dutyRow(item, kind, record) {
+  const escalation = kind === "escalation";
+  const dutyId = escalation ? record.issueId : record.attemptId;
+  const sourceId = escalation ? record.currentSourceId : record.sourceId;
+  const source = item.sources.find((s) => s.id === sourceId);
+  const level = escalation ? record.severity : record.kind;
+  // Receipt sequence numbers are workspace-specific. The previous transfer's
+  // tip prevents a later return to the same owner from reusing an old pin.
+  const fromRef = sha256(
+    canonical([
+      "stable-desk-duty/1",
+      item.id,
+      kind,
+      dutyId,
+      source,
+      record.sourceId,
+      record.at,
+      record.actor,
+      record.owner,
+      record.due,
+      record.reason,
+      level,
+      record.assignmentTip ?? null,
+    ]),
+  );
+  return {
+    caseId: item.id,
+    title: item.title,
+    kind,
+    dutyId,
+    sourceId,
+    source,
+    level,
+    due: record.due,
+    owner: record.owner,
+    ownerKey: person(record.owner),
+    reason: record.reason,
+    fromRef,
+  };
+}
+
+export function dutyRoster(book, owner = null) {
+  return openDutyRows(replay(book), owner);
+}
+
+export function openDutyRows(cases, owner = null) {
+  if (owner !== null) label(owner, "current duty owner", 80);
+  const wanted = owner === null ? null : person(owner);
+  const rows = [];
+  for (const item of cases) {
+    if (item.archived) continue;
+    for (const issue of item.issues) {
+      if (
+        !issue.resolution &&
+        (wanted === null || wanted === person(issue.owner))
+      )
+        rows.push(dutyRow(item, "escalation", issue));
+    }
+    for (const source of item.sources) {
+      const access = openAccess(item, source.id);
+      if (access && (wanted === null || wanted === person(access.owner)))
+        rows.push(dutyRow(item, "access-retry", access));
+    }
+  }
+  return rows.sort(
+    (a, b) =>
+      a.due.localeCompare(b.due) ||
+      a.caseId.localeCompare(b.caseId) ||
+      a.kind.localeCompare(b.kind) ||
+      a.dutyId.localeCompare(b.dutyId),
+  );
+}
+
+export function transferDuties(
+  book,
+  fromOwner,
+  pins,
+  details,
+  at = new Date().toISOString(),
+) {
+  label(fromOwner, "current duty owner", 80);
+  requireThat(
+    Array.isArray(pins) &&
+      pins.length &&
+      pins.length <= MAX_EVENTS &&
+      new Set(pins).size === pins.length,
+    "Select one or more distinct open duties.",
+  );
+  const rows = new Map(
+    dutyRoster(book, fromOwner).map((row) => [row.fromRef, row]),
+  );
+  const commands = pins.map((fromRef) => {
+    const row = rows.get(fromRef);
+    requireThat(
+      row,
+      "A selected duty or assignment changed. Review the current roster.",
+    );
+    return {
+      type: "transfer-duty",
+      caseId: row.caseId,
+      kind: row.kind,
+      dutyId: row.dutyId,
+      fromRef,
+      owner: details?.owner,
+      actor: details?.actor,
+      reason: details?.reason,
+    };
+  });
+  return appendCommands(book, commands, at);
+}
+
 const schema = {
+  "transfer-duty": ["kind", "dutyId", "fromRef", "owner", "reason"],
   archive: ["retirementId", "kind", "reason"],
   reactivate: ["retirementId", "owner", "due", "reason"],
   open: ["title", "question", "owner", "due", "maxAge", "sources"],
@@ -333,6 +445,7 @@ function apply(cases, event, history, budget, depth, scopes) {
       issues: [],
       decisions: [],
       assignments: [],
+      dutyTransfers: [],
       replacements: [],
       disputes: [],
       lastBasis: seq,
@@ -446,6 +559,39 @@ function apply(cases, event, history, budget, depth, scopes) {
       followUpFrom: { seq, at },
       resolution: null,
     });
+  } else if (c.type === "transfer-duty") {
+    choice(c.kind, ["escalation", "access-retry"], "duty type");
+    id(c.dutyId, "duty");
+    label(c.owner, "new duty owner", 80);
+    const duty =
+      c.kind === "escalation"
+        ? item.issues.find((i) => i.issueId === c.dutyId && !i.resolution)
+        : item.accessAttempts.find(
+            (a) =>
+              a.attemptId === c.dutyId &&
+              !a.recovery &&
+              !a.supersededBy &&
+              !a.retiredBy,
+          );
+    requireThat(duty, "No open duty with this type and ID.");
+    const row = dutyRow(item, c.kind, duty);
+    requireThat(
+      c.fromRef === row.fromRef,
+      "The assignment or source changed. Select the current duty.",
+    );
+    requireThat(
+      person(c.owner) !== row.ownerKey,
+      "Choose a different duty owner.",
+    );
+    item.dutyTransfers.push({
+      ...record,
+      previousOwner: duty.owner,
+      sourceId: row.sourceId,
+      due: duty.due,
+    });
+    duty.owner = c.owner;
+    duty.assignmentTip = sha256(canonical([c, at]));
+    return;
   } else if (c.type === "resolve") {
     const issue = item.issues.find((i) => i.issueId === c.issueId);
     requireThat(issue && !issue.resolution, "No open escalation with this ID.");
@@ -867,6 +1013,14 @@ export function brief(book, caseId, on = today()) {
         );
       } else lines.push("Case remains archived.");
     }
+  }
+  if (item.dutyTransfers.length) {
+    lines.push("", "Duty handoff history");
+    for (const transfer of item.dutyTransfers)
+      lines.push(
+        `#${transfer.seq} · ${transfer.at} · ${transfer.actor} · ${transfer.kind} ${transfer.dutyId} · ${transfer.sourceId}`,
+        `${transfer.previousOwner} → ${transfer.owner} · due ${transfer.due} · ${transfer.reason}`,
+      );
   }
   const renewals = item.captures.filter((c) => c.renewalOf);
   if (renewals.length) {
