@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.10.0] - 2026-12-02
+
+### Added
+
+- Transfer selected open escalations and source access retries between assignees across cases in one local transaction. The operator records the reason and reviewer. Tasks keep their original deadlines, severity or access result, and required evidence.
+- Inspect duty ownership history in a case or text handover and retain it across scoped transfers and full recovery. Previously signed decision packets keep their exact contents.
+
 ## [5.9.0] - 2026-12-01
 
 ### Added
@@ -432,6 +439,7 @@ test suite to prove it.
 - Initial desk and genericized demo checkpoints ([0.1.0] and 0.1.1).
 
 [Unreleased]: https://github.com/EauDoon/stable-desk/commits/main/
+[5.10.0]: docs/CASEBOOK.md#hand-off-open-review-duties
 [5.9.0]: docs/CASEBOOK.md#archive-and-reactivate-a-case
 [5.8.0]: docs/CASEBOOK.md#plan-evidence-renewals
 [5.7.0]: docs/CASEBOOK.md#record-and-recover-a-failed-source-check

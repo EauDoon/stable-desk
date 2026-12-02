@@ -1,7 +1,13 @@
 // IndexedDB serializes read/write transactions across every tab on the origin.
 // Compare and append in a single transaction. Failed writes leave the prior
 // journal intact; a stale reader must explicitly reload before retrying.
-import { append, emptyBook, serializeBook, validateBook } from "./casebook.js";
+import {
+  append,
+  emptyBook,
+  serializeBook,
+  transferDuties,
+  validateBook,
+} from "./casebook.js";
 
 import { fileNotice } from "./source-notice.js";
 import { reconcileCase, recordDispute } from "./case-package.js";
@@ -96,5 +102,12 @@ export function saveNotice(expected, notice, selected, details) {
   return access((current) => {
     compare(current, expected);
     return fileNotice(current, notice, selected, details);
+  });
+}
+
+export function saveDutyHandoff(expected, fromOwner, pins, details) {
+  return access((current) => {
+    compare(current, expected);
+    return transferDuties(current, fromOwner, pins, details);
   });
 }
