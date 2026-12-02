@@ -54,6 +54,7 @@ import {
 } from "./source-access-ui.js";
 import { retirementPanel, refreshRetirement } from "./case-retirement-ui.js";
 import { createRenewals } from "./evidence-renewal-ui.js";
+import { createDutyHandoff, dutyHistory } from "./duty-handoff-ui.js";
 import { createNoticeTool } from "./source-notice-ui.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
@@ -103,6 +104,13 @@ const renewals = createRenewals({
     form.elements.kind.focus();
   },
 });
+const handoff = createDutyHandoff(act, (next, message) => {
+  book = next;
+  preview = null;
+  notifySaved();
+  render();
+  status.textContent = message;
+});
 const notices = createNoticeTool({
   current: () => book,
   today: dateNow,
@@ -146,7 +154,10 @@ async function checkTip() {
     const latest = await readBook();
     if (book === seen) {
       external.hidden = tip(book) === tip(latest);
-      if (!external.hidden) renewals.markStale();
+      if (!external.hidden) {
+        renewals.markStale();
+        handoff.markStale();
+      }
     }
     const day = dateNow();
     if (
@@ -561,7 +572,7 @@ function casePanel(current) {
     <p>${esc(item.question)}</p><p class="cb-meta">${item.archived ? "Last active owner" : "Owner"} ${esc(item.owner)} · ${item.archived ? "prior review due" : "due"} ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
     <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button> <button class="button" data-action="case-export">Download case package</button>'}</div>
     ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(eventTime(book.events[through - 1]))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(book.events[through - 1].at) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
-    ${retirementPanel(item, assessment.status, historical, dateNow())}
+    ${retirementPanel(item, assessment.status, historical, dateNow())}${dutyHistory(item)}
     <div data-summary>${decisionSummary(item, assessment)}</div>${sourceAccess(item, readOnly)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
@@ -672,7 +683,12 @@ function render(focus = false) {
     decisionInspector(preview) +
     caseImport() +
     backup();
-  app.firstElementChild.after(renewals.element, notices.element);
+  app.firstElementChild.after(
+    renewals.element,
+    notices.element,
+    handoff.element,
+  );
+  handoff.refresh(book, through !== null, cases);
   renewals.refresh(renderedDay, through !== null);
   notices.refresh(renderedDay, through !== null);
   if (focus) app.querySelector("[data-case-heading]")?.focus();
