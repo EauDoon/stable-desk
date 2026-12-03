@@ -282,7 +282,20 @@ function dutyRow(item, kind, record) {
     ownerKey: person(record.owner),
     reason: record.reason,
     fromRef,
+    transferred: Boolean(record.assignmentTip),
+    response: record.response?.fromRef === fromRef ? record.response : null,
   };
+}
+
+export function responseLabel(response) {
+  if (response?.outcome === "needs-cover") return "Needs cover";
+  if (response?.outcome === "acknowledged") return "Acknowledged";
+  return "Awaiting response";
+}
+
+function queuedResponse(item, kind, record) {
+  if (!record.assignmentTip) return "";
+  return " · " + responseLabel(dutyRow(item, kind, record).response);
 }
 
 export function dutyRoster(book, owner = null) {
@@ -356,6 +369,14 @@ export function transferDuties(
 }
 
 const schema = {
+  "respond-duty": [
+    "kind",
+    "dutyId",
+    "fromRef",
+    "previousResponse",
+    "outcome",
+    "reason",
+  ],
   "transfer-duty": ["kind", "dutyId", "fromRef", "owner", "reason"],
   archive: ["retirementId", "kind", "reason"],
   reactivate: ["retirementId", "owner", "due", "reason"],
@@ -446,6 +467,7 @@ function apply(cases, event, history, budget, depth, scopes) {
       decisions: [],
       assignments: [],
       dutyTransfers: [],
+      dutyResponses: [],
       replacements: [],
       disputes: [],
       lastBasis: seq,
@@ -559,10 +581,9 @@ function apply(cases, event, history, budget, depth, scopes) {
       followUpFrom: { seq, at },
       resolution: null,
     });
-  } else if (c.type === "transfer-duty") {
+  } else if (c.type === "transfer-duty" || c.type === "respond-duty") {
     choice(c.kind, ["escalation", "access-retry"], "duty type");
     id(c.dutyId, "duty");
-    label(c.owner, "new duty owner", 80);
     const duty =
       c.kind === "escalation"
         ? item.issues.find((i) => i.issueId === c.dutyId && !i.resolution)
@@ -579,6 +600,36 @@ function apply(cases, event, history, budget, depth, scopes) {
       c.fromRef === row.fromRef,
       "The assignment or source changed. Select the current duty.",
     );
+    if (c.type === "respond-duty") {
+      requireThat(
+        row.transferred,
+        "This duty has no shift handoff to respond to.",
+      );
+      requireThat(
+        person(c.actor) === row.ownerKey,
+        "The response must name the assigned recipient.",
+      );
+      choice(c.outcome, ["acknowledged", "needs-cover"], "recipient response");
+      requireThat(
+        c.previousResponse === (row.response?.tip ?? null),
+        "The recipient response changed. Read the latest response first.",
+      );
+      requireThat(
+        c.outcome !== row.response?.outcome,
+        "This response is already recorded.",
+      );
+      // Use the original event time so a delayed recipient can verify the reply chain.
+      duty.response = {
+        ...record,
+        sourceId: row.sourceId,
+        owner: duty.owner,
+        due: duty.due,
+        tip: sha256(canonical(["stable-desk-duty-response/1", c, at])),
+      };
+      item.dutyResponses.push(duty.response);
+      return;
+    }
+    label(c.owner, "new duty owner", 80);
     requireThat(
       person(c.owner) !== row.ownerKey,
       "Choose a different duty owner.",
@@ -934,7 +985,7 @@ export function queue(book, on = today()) {
         ...common,
         owner: issue.owner,
         due: issue.due,
-        reason: `${issue.severity} escalation ${issue.issueId} · ${issue.currentSourceId}: ${issue.reason}`,
+        reason: `${issue.severity} escalation ${issue.issueId} · ${issue.currentSourceId}: ${issue.reason}${queuedResponse(item, "escalation", issue)}`,
         priority:
           issue.severity === "critical" ? 0 : issue.severity === "high" ? 1 : 2,
       });
@@ -948,7 +999,7 @@ export function queue(book, on = today()) {
           attemptId: access.attemptId,
           owner: access.owner,
           due: access.due,
-          reason: `Retry source access: ${source.id} · ${access.kind} · ${access.reason}`,
+          reason: `Retry source access: ${source.id} · ${access.kind} · ${access.reason}${queuedResponse(item, "access-retry", access)}`,
           priority: access.due <= on ? 2 : 3,
         });
     }
@@ -1020,6 +1071,21 @@ export function brief(book, caseId, on = today()) {
       lines.push(
         `#${transfer.seq} · ${transfer.at} · ${transfer.actor} · ${transfer.kind} ${transfer.dutyId} · ${transfer.sourceId}`,
         `${transfer.previousOwner} → ${transfer.owner} · due ${transfer.due} · ${transfer.reason}`,
+      );
+  }
+  if (item.dutyResponses.length) {
+    lines.push("", "Recipient response history");
+    for (const reply of item.dutyResponses)
+      lines.push(
+        `#${reply.seq} · ${reply.at} · ${reply.actor} · ${reply.kind} ${reply.dutyId} · ${reply.sourceId} · ${reply.outcome} · ${reply.reason}`,
+      );
+  }
+  const assigned = openDutyRows([item]).filter((row) => row.transferred);
+  if (assigned.length) {
+    lines.push("", "Current transferred duties");
+    for (const row of assigned)
+      lines.push(
+        `${row.dutyId} · ${row.sourceId} · ${row.owner} · due ${row.due} · ${responseLabel(row.response)}`,
       );
   }
   const renewals = item.captures.filter((c) => c.renewalOf);
