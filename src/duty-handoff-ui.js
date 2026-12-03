@@ -1,4 +1,5 @@
 import { openDutyRows } from "./casebook.js";
+import { createDutyResponses } from "./duty-response-ui.js";
 import { saveDutyHandoff } from "./casebook-store.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -31,6 +32,8 @@ export function createDutyHandoff(run, saved) {
     message = element.querySelector("[data-duty-message]"),
     button = form.querySelector("button"),
     details = element.querySelector("details");
+  const responses = createDutyResponses(run, saved);
+  element.append(responses.element);
   let book,
     rows = [],
     stale = false;
@@ -95,6 +98,7 @@ export function createDutyHandoff(run, saved) {
     element,
     markStale() {
       stale = true;
+      responses.render(book, rows, details.hidden, stale);
       selection();
     },
     refresh(next, historical, cases) {
@@ -103,12 +107,14 @@ export function createDutyHandoff(run, saved) {
         ? "Return to Current record to view and transfer open duties."
         : "Current workspace. Transfer selected escalations and source access retries. Their due dates and evidence requirements stay attached to each duty.";
       if (next === book) {
+        responses.render(book, rows, historical, stale);
         selection();
         return;
       }
       book = next;
       stale = false;
       rows = openDutyRows(cases);
+      responses.render(book, rows, historical, stale);
       const previous = choose.value,
         owners = new Map();
       for (const r of rows)
