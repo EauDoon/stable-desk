@@ -29,7 +29,18 @@ npm run dev
 
 Open **http://localhost:4173** for the research desk, **http://localhost:4173/review.html** for source review, or **http://localhost:4173/atlas.html** for the evidence atlas. If the port is busy, run `npm run dev -- --port 4174`. [Run options](#run-options) lists the other flags.
 
-Then try the main loop:
+### Review a fictional issuer
+
+1. From the research desk home, choose **Review a fictional issuer**, then **Open current-evidence example**. Cedar Quay USD is fictional. Read the operating statement and review memo, including their publishers, observation dates and quoted passages.
+2. Leave both documents selected and choose **Record selected evidence**. Under **Required evidence on file**, check that both support the review question. The age limit is 30 UTC days.
+3. Under **Disposition**, choose **Accept evidence**. Enter your reasoning under **Decision rationale** and your reviewer name under **Recorded by**, then choose **Save issuer decision**. For example, a reviewer named `Training reviewer` might record `Both dated passages describe the two-person check.` The reviewer must differ from the case owner and evidence editor.
+4. Choose **Download issuer decision**. In a fresh browser profile open **Review a fictional issuer** again. Under **Inspect a decision packet**, select your downloaded JSON with **Inspect decision packet**. Check the disposition, rationale and both cited passages and dates at sign-off. The file contains the history of this case through this decision. It can be inspected without importing any workspace.
+5. Choose **Open stale-evidence example**. Record both documents and inspect the review memo: it was observed 31 days before the case opened. **Accept evidence** is blocked. Choose **Hold for review**, enter the reason and reviewer, save and download the hold. Leaving a required document unrecorded also blocks acceptance.
+
+The examples use the same two fictional sources. Their observations are dated from each example’s first opening using the device’s UTC date. Reopening or restoring it keeps those dates. Returning later can turn the current-evidence example stale. Repeating the same decision against unchanged evidence and conditions preserves the existing entry. Names are self-reported. For the underlying workspace, **Download casebook backup** saves the full journal.
+
+### Explore the market research desk
+
 
 1. **Opportunities:** open a synthetic investigation and follow its lineage from source to recommendation.
 2. **Evidence:** work the review queue. Record a manual source check or revise a claim, and see which assumptions and decisions it affects.
