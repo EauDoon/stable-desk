@@ -9,6 +9,12 @@ import {
   validateBook,
 } from "./casebook.js";
 
+import {
+  issuerExample,
+  openIssuerExample,
+  recordIssuerEvidence,
+  saveIssuerDecision,
+} from "./issuer-example.js";
 import { fileNotice } from "./source-notice.js";
 import { reconcileCase, recordDispute } from "./case-package.js";
 
@@ -68,7 +74,9 @@ export const readBook = () => access();
 export function saveCommand(expected, command) {
   return access((current) => {
     compare(current, expected);
-    return append(current, command);
+    return command.type === "decide" && issuerExample(current, command.caseId)
+      ? saveIssuerDecision(current, command)
+      : append(current, command);
   });
 }
 export function restoreBook(expected, replacement) {
@@ -109,5 +117,19 @@ export function saveDutyHandoff(expected, fromOwner, pins, details) {
   return access((current) => {
     compare(current, expected);
     return transferDuties(current, fromOwner, pins, details);
+  });
+}
+
+export function startIssuerExample(expected, key) {
+  return access((current) => {
+    compare(current, expected);
+    return openIssuerExample(current, key);
+  });
+}
+
+export function captureIssuerExample(expected, id, selection) {
+  return access((current) => {
+    compare(current, expected);
+    return recordIssuerEvidence(current, id, selection);
   });
 }

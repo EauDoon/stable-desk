@@ -1,3 +1,9 @@
+import { examples, issuerExample } from "./issuer-example.js";
+import {
+  issuerPanel,
+  issuerConditions,
+  issuerRefusal,
+} from "./issuer-example-ui.js";
 import {
   assess,
   brief,
@@ -19,6 +25,8 @@ import {
 } from "./case-package.js";
 import {
   importCase,
+  startIssuerExample,
+  captureIssuerExample,
   readBook,
   registerDispute,
   restoreBook,
@@ -479,18 +487,20 @@ function capturesAndIssues(item) {
   );
 }
 
+function decisionFields(saveLabel) {
+  return (
+    '<p class="cb-help cb-wide">Acceptance requires a reviewer distinct from the owner and current evidence authors. Reviewer names are self-reported. Dates use the local device clock in UTC.</p>' +
+    '<label>Disposition<select name="disposition"><option value="hold">Hold for review</option><option value="accept">Accept evidence</option></select></label>' +
+    note("Decision rationale", "reason") +
+    actor() +
+    save(saveLabel)
+  );
+}
+
 function decisionForm() {
   return section(
     "Record a decision",
-    form(
-      "decide",
-      "Case decision",
-      '<p class="cb-help cb-wide">Acceptance requires a reviewer distinct from the owner and current evidence authors. Reviewer names are self-reported. Dates use the local device clock in UTC.</p>' +
-        '<label>Disposition<select name="disposition"><option value="hold">Hold for review</option><option value="accept">Accept evidence</option></select></label>' +
-        note("Decision rationale", "reason") +
-        actor() +
-        save("Save decision"),
-    ),
+    form("decide", "Case decision", decisionFields("Save decision")),
   );
 }
 
@@ -678,7 +688,17 @@ function render(focus = false) {
     caseId = current?.id || "";
     through = null;
   }
+  const example = through === null && issuerExample(book, caseId);
   app.innerHTML =
+    (through === null
+      ? issuerPanel(
+          example,
+          current,
+          example && assess(current, renderedDay),
+          renderedDay,
+          decisionFields("Save issuer decision"),
+        )
+      : "") +
     intake() +
     `<div class="cb-grid">${portfolio(cases)}<div>${casePanel(current)}</div></div>` +
     decisionInspector(preview) +
@@ -714,6 +734,13 @@ function refreshDay() {
   if (through === null && current) {
     const assessment = assess(current, renderedDay);
     refreshRetirement(app, assessment.status, renderedDay);
+    const conditions = app.querySelector("[data-issuer-conditions]");
+    if (conditions)
+      conditions.innerHTML = issuerConditions(
+        assessment,
+        renderedDay,
+        current.maxAge,
+      );
     const summary = app.querySelector("[data-summary]");
     if (summary) summary.innerHTML = decisionSummary(current, assessment);
   }
@@ -1056,8 +1083,34 @@ app.addEventListener("submit", (event) => {
     }
     if (through !== null && formElement.dataset.type !== "open")
       throw Error("Select the current record before saving.");
+    if (formElement.matches("[data-issuer-evidence]")) {
+      const selected = new FormData(formElement).getAll("source");
+      book = await captureIssuerExample(book, caseId, selected);
+      notifySaved();
+      preview = null;
+      render();
+      status.textContent = "Selected issuer evidence recorded.";
+      return;
+    }
     const command = readCommand(formElement);
-    book = await saveCommand(book, command);
+    try {
+      book = await saveCommand(book, command);
+    } catch (error) {
+      const feedback = formElement.querySelector("[data-issuer-feedback]");
+      if (feedback) {
+        const day = dateNow();
+        const assessment = assess(displayedCase, day);
+        const message =
+          command.disposition === "accept" &&
+          error.message === assessment.blockers.join(" ")
+            ? issuerRefusal(assessment, day, displayedCase.maxAge)
+            : error.message;
+        feedback.hidden = false;
+        feedback.textContent = message;
+        throw Error(message);
+      }
+      throw error;
+    }
     notifySaved();
     caseId = command.caseId;
     through = null;
@@ -1113,6 +1166,20 @@ app.addEventListener("click", (event) => {
     return;
   }
   act(async () => {
+    if (action === "issuer-open") {
+      const example = examples.find(
+        (entry) => entry.key === button.dataset.example,
+      );
+      if (!example) throw Error("Choose a listed issuer example.");
+      book = await startIssuerExample(book, example.key);
+      caseId = example.id;
+      through = null;
+      preview = null;
+      notifySaved();
+      render();
+      status.textContent = "Opened " + example.label.toLowerCase() + ".";
+      return;
+    }
     if (action === "download-branch") {
       const d = shownDispute(button);
       if (!d) return;
