@@ -1,0 +1,34 @@
+[
+  {
+    "seq": 23,
+    "previous": "cdbc9117246bc92563c0ff1c940f09471500526ce266d7df573a4f3f83f778ae",
+    "at": "2026-12-25T18:00:00.000Z",
+    "command": {
+      "type": "transfer-duty",
+      "caseId": "FIELD",
+      "kind": "access-retry",
+      "dutyId": "RETRY-1",
+      "fromRef": "b13a9e4b4f98154f5e4592f4ef7a820dd642aa723d170a7d301c57ce5fbd906b",
+      "owner": "Cover desk",
+      "actor": "Shift coordinator",
+      "reason": "Synthetic shift handoff."
+    },
+    "hash": "31af4017794810f40e9111dc117ade4d9f9384511a3d4c7fc0b65c8b086c1adb"
+  },
+  {
+    "seq": 24,
+    "previous": "31af4017794810f40e9111dc117ade4d9f9384511a3d4c7fc0b65c8b086c1adb",
+    "at": "2026-12-25T18:00:00.000Z",
+    "command": {
+      "type": "transfer-duty",
+      "caseId": "PRIVATE",
+      "kind": "escalation",
+      "dutyId": "SIBLING-1",
+      "fromRef": "f702bdc3c49211dfbcb5e9a4206197ba6e72b2bbc991bc1c94376f3f8c671de4",
+      "owner": "Cover desk",
+      "actor": "Shift coordinator",
+      "reason": "Synthetic shift handoff."
+    },
+    "hash": "d6af0cb246e6ef2d7a30ac34800682ca4889b06115c3ff9a98ff6fa0dedbfbc0"
+  }
+]

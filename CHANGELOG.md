@@ -17,6 +17,13 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.11.0] - 2026-12-03
+
+### Added
+
+- Incoming assignees can acknowledge a transferred escalation or source retry, request cover and revise their response if circumstances change. The queue shows the response against the active assignment and source edition.
+- Case history, text handovers and scoped packages preserve each response with its original reviewer, time and reason. A subsequent transfer or a successor source requires a fresh response.
+
 ## [5.10.0] - 2026-12-02
 
 ### Added
