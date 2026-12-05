@@ -135,7 +135,7 @@ npm run decision:verify -- decision.json
 npm run decision:verify -- decision.json --expect EXPECTED_SHA256 --against workspace.json
 ```
 
-The second command exits unsuccessfully if the pin differs. Both commands leave their inputs unchanged. Importable case packages, workspace backups and decision packets have different format identifiers. Existing casebooks and backups require no migration. The inspector is available in 5.5 and later.
+The CLI exits 0 after printing verified JSON, 1 if the input cannot be verified or the pin differs, and 2 for incorrect command usage. Failures go to stderr. Both commands leave their inputs unchanged. Importable case packages, workspace backups and decision packets have different format identifiers. Existing casebooks and backups require no migration. The inspector is available in 5.5 and later.
 
 ### Reproduce the cutoff
 
