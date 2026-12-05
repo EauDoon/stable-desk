@@ -224,3 +224,22 @@ test("a later independent sign-off can be current while the inspected decision i
   assert.equal(read(packet, prefix(4)).comparison.latestDecision, null);
   assert.ok(!JSON.stringify(comparison).includes("Later private edition"));
 });
+
+test("decision verifier distinguishes command usage from failed evidence", () => {
+  const cli = fileURLToPath(new URL("../scripts/verify-decision.mjs", import.meta.url));
+  const cmd = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  for (const args of [["--against"], ["--expect"], ["--bogus"], []]) {
+    const result = cmd(...args);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /Usage:/);
+    assert.equal(result.stdout, "");
+  }
+  const mismatchedInput = cmd("missing-decision-fixture.json");
+  assert.equal(mismatchedInput.status, 1);
+  assert.doesNotMatch(mismatchedInput.stderr, /Usage:/);
+  assert.equal(mismatchedInput.stdout, "");
+  const help = cmd("--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /Usage:/);
+  assert.equal(help.stderr, "");
+});

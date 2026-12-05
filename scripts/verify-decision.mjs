@@ -10,22 +10,38 @@ import {
 } from "../src/decision-packet.js";
 const usage =
   "Usage: node scripts/verify-decision.mjs PACKET.json [--expect SHA256] [--against WORKSPACE.json]";
-try {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    options: {
-      help: { type: "boolean", short: "h" },
-      expect: { type: "string" },
-      against: { type: "string" },
-    },
-  });
-  if (values.help) console.log(usage);
-  else if (positionals.length !== 1) {
-    console.error(usage);
-    process.exitCode = 2;
-  } else {
+function parseCli(args) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        help: { type: "boolean", short: "h" },
+        expect: { type: "string" },
+        against: { type: "string" },
+      },
+    });
+  } catch (error) {
+    return { error: error.message };
+  }
+  if (parsed.values.help) return { help: true };
+  if (parsed.positionals.length !== 1)
+    return { error: "Give exactly one decision packet." };
+  return { file: parsed.positionals[0], values: parsed.values };
+}
+
+const cli = parseCli(process.argv.slice(2));
+if (cli.help) console.log(usage);
+else if (cli.error) {
+  console.error(`${cli.error}
+${usage}`);
+  process.exitCode = 2;
+} else {
+  try {
+    const { file, values } = cli;
     const packet = parseDecisionPacket(
-      await readBoundedUtf8(positionals[0], MAX_DECISION_BYTES),
+      await readBoundedUtf8(file, MAX_DECISION_BYTES),
     );
     if (
       values.expect !== undefined &&
@@ -49,8 +65,8 @@ try {
         2,
       ),
     );
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   }
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
 }
