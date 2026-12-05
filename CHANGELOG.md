@@ -17,6 +17,9 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+- Verify up to 20 independently pinned decision packets offline and export one JSON receipt without case passages or file paths.
+- Return a distinct usage exit status for mistyped decision-verifier commands.
+
 ## [5.11.0] - 2026-12-03
 
 ### Added
