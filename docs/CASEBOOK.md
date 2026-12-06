@@ -135,7 +135,26 @@ npm run decision:verify -- decision.json
 npm run decision:verify -- decision.json --expect EXPECTED_SHA256 --against workspace.json
 ```
 
-The second command exits unsuccessfully if the pin differs. Both commands leave their inputs unchanged. Importable case packages, workspace backups and decision packets have different format identifiers. Existing casebooks and backups require no migration. The inspector is available in 5.5 and later.
+The CLI exits 0 after printing verified JSON, 1 if the input cannot be verified or the pin differs, and 2 for incorrect command usage. Failures go to stderr. Both commands leave their inputs unchanged. Importable case packages, workspace backups and decision packets have different format identifiers. Existing casebooks and backups require no migration. The inspector is available in 5.5 and later.
+
+### Verify several decision packets offline
+
+Put up to 20 packets in a review folder and save a manifest alongside them. Use each decision SHA-256 from a separate trusted record, not the packet it is meant to check. Packet paths are relative to the manifest folder; use forward slashes for subfolders.
+
+```json
+{
+  "format": "stable-desk-decision-batch/1",
+  "decisions": [
+    {
+      "id": "case-8",
+      "packet": "packets/decision.json",
+      "expected": "e1b77022bde595d8bb9c503f24b6bd2d1543e9c0cf20b7bc8b188a0fba9a3f74"
+    }
+  ]
+}
+```
+
+Run `npm run decision:verify -- --batch manifest.json`. Save stdout as JSON if you need a receipt. It lists rows in manifest order: `matched`, `mismatch`, `invalid` or `unreadable`. It contains IDs and digests, not file paths or case passages. A mixed batch prints the full receipt and exits 1; it exits 0 only if every row matches. A malformed manifest exits 1 without a receipt. This checks the supplied decisions at sign-off, not whether they are still current or whether the expected digests came from a trusted person. Use the single-packet command to compare against a saved workspace.
 
 ### Reproduce the cutoff
 
