@@ -27,7 +27,7 @@
     "node": ">=22.13"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.2"
   },
   "dependencies": {
     "cheerio": "1.2.0"
