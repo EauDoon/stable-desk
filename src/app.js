@@ -574,19 +574,34 @@ function formValues(form) {
     (values[name] ??= []).push(value);
   return values;
 }
+// Two tabs can resume the same operation and then edit it independently.
+const formDrafts = new WeakMap();
+function draftFields(form) {
+  return {
+    values: formValues(form),
+    record: form.dataset.record,
+    expected: form.dataset.expected,
+    head: form.dataset.head,
+    op: form.dataset.op,
+  };
+}
+function rememberDraft(form, draft, fields = draftFields(form)) {
+  formDrafts.set(form, {
+    fields: JSON.stringify(fields),
+    snapshot: JSON.stringify(draft),
+  });
+}
 function saveDraft(form) {
   if (!form?.dataset.op) return;
   try {
+    const fields = draftFields(form);
+    // Blur and submit can repeat an earlier save after another tab wrote a draft.
+    if (formDrafts.get(form)?.fields === JSON.stringify(fields)) return;
     const drafts = readDrafts();
-    drafts[form.dataset.draftKey] = {
-      values: formValues(form),
-      record: form.dataset.record,
-      expected: form.dataset.expected,
-      head: form.dataset.head,
-      op: form.dataset.op,
-      savedAt: new Date().toISOString(),
-    };
+    const draft = { ...fields, savedAt: new Date().toISOString() };
+    drafts[form.dataset.draftKey] = draft;
     localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+    rememberDraft(form, draft, fields);
     form.querySelector(".draft-note").textContent =
       "Draft saved in this browser; not part of committed history.";
   } catch {
@@ -619,7 +634,7 @@ function prepareForm() {
   } catch {
     return;
   }
-  if (!draft) return;
+  if (!draft) return rememberDraft(form);
   form.dataset.record = draft.record;
   form.dataset.expected = draft.expected;
   form.dataset.head = draft.head;
@@ -630,6 +645,7 @@ function prepareForm() {
     if (field.type === "checkbox") field.checked = values.includes(field.value);
     else field.value = values[0] ?? "";
   }
+  rememberDraft(form, draft);
   form.querySelector(".draft-note").textContent =
     "Recovered an interrupted draft. Check the current basis before committing.";
   if (draft.head !== workspaceHead(workspace))
@@ -640,9 +656,11 @@ function prepareForm() {
       ),
     );
 }
-function clearDraft(form) {
+function clearDraft(form, submitted) {
+  if (!submitted) return;
   try {
     const drafts = readDrafts();
+    if (JSON.stringify(drafts[form.dataset.draftKey]) !== submitted) return;
     delete drafts[form.dataset.draftKey];
     localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
   } catch {
@@ -793,6 +811,7 @@ function commandFor(form) {
   return cmd;
 }
 async function commitForm(form, command) {
+  const submitted = formDrafts.get(form)?.snapshot;
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
   try {
@@ -804,7 +823,7 @@ async function commitForm(form, command) {
         persist();
       }
     });
-    clearDraft(form);
+    clearDraft(form, submitted);
     detailDialog.close();
     render();
     notify(
