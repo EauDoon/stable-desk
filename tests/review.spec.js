@@ -73,10 +73,57 @@ test("review file inputs are disabled until the selected backup finishes reading
   });
   await expect(page.locator("#import-file")).toBeDisabled();
   await expect(page.locator("#restore-file")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Import local v2 export" })).toBeDisabled();
   await page.evaluate(() => window.finishImport());
   await expect(page.getByRole("heading", { name: "Import preview" })).toBeVisible();
   await expect(page.locator("#import-file")).toBeEnabled();
   await expect(page.locator("#restore-file")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Import local v2 export" })).toBeEnabled();
+});
+
+function reviewFiles() {
+  const review = initialReview(reviewSeed);
+  const file = (name, value) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+  return { desk: file("desk.json", review.desk), backup: file("review.json", review) };
+}
+
+for (const source of ["wrong backup type", "missing local workspace"]) {
+  test("a rejected replacement source retires the earlier import (" + source + ")", async () => {
+    const { desk, backup } = reviewFiles();
+    await page.goto("/review.html");
+    const picker = page.locator("#import-file");
+    const confirm = page.getByRole("button", { name: "Confirm import" });
+    await picker.setInputFiles(desk);
+    await page.getByRole("button", { name: "Download original v2 backup" }).click();
+    await expect(confirm).toBeEnabled();
+    if (source === "wrong backup type") await picker.setInputFiles(backup);
+    else await page.getByRole("button", { name: "Import local v2 export" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Import preview" })).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("stable-desk:review"))).toBeNull();
+    await picker.setInputFiles(desk);
+    await expect(confirm).toBeDisabled();
+  });
+}
+
+test("switching between desk and review backups keeps only the latest preview", async () => {
+  const { desk, backup } = reviewFiles();
+  await page.goto("/review.html");
+  const confirm = page.getByRole("button", { name: "Confirm import" });
+  const restore = page.getByRole("button", { name: "Confirm restore" });
+  await page.locator("#restore-file").setInputFiles(backup);
+  await page.getByRole("button", { name: "Download backup before restore" }).click();
+  await expect(restore).toBeEnabled();
+  await page.locator("#import-file").setInputFiles(desk);
+  await expect(confirm).toBeDisabled();
+  await expect(restore).toHaveCount(0);
+  await page.getByRole("button", { name: "Download original v2 backup" }).click();
+  await expect(confirm).toBeEnabled();
+  await page.locator("#restore-file").setInputFiles(backup);
+  await expect(restore).toBeDisabled();
+  await expect(confirm).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("stable-desk:review"))).toBeNull();
 });
 
 test("the desk links into review and review links back", async () => {
