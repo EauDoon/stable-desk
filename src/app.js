@@ -591,19 +591,32 @@ function rememberDraft(form, draft, fields = draftFields(form)) {
     snapshot: JSON.stringify(draft),
   });
 }
-function saveDraft(form) {
+function saveDraft(form, { rebasingDecision = false } = {}) {
   if (!form?.dataset.op) return;
   try {
     const fields = draftFields(form);
     // Blur and submit can repeat an earlier save after another tab wrote a draft.
     if (formDrafts.get(form)?.fields === JSON.stringify(fields)) return;
     const drafts = readDrafts();
+    const current = drafts[form.dataset.draftKey];
+    if (
+      rebasingDecision && current &&
+      JSON.stringify(current) !== formDrafts.get(form)?.snapshot
+    ) {
+      // A rebase is not a new edit. Keep the other tab's saved draft on
+      // disk, including when this form is submitted without further edits.
+      rememberDraft(form, undefined, fields);
+      form.querySelector(".draft-note").textContent =
+        "Latest basis loaded. Review selections cleared. Another draft is saved in this browser. This copy stays in this tab until you edit it.";
+      return;
+    }
     const draft = { ...fields, savedAt: new Date().toISOString() };
     drafts[form.dataset.draftKey] = draft;
     localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
     rememberDraft(form, draft, fields);
-    form.querySelector(".draft-note").textContent =
-      "Draft saved in this browser; not part of committed history.";
+    form.querySelector(".draft-note").textContent = rebasingDecision
+      ? "Latest basis loaded. Draft saved. Check the updated assumptions and select any you have reviewed."
+      : "Draft saved in this browser; not part of committed history.";
   } catch {
     form.querySelector(".draft-note").textContent =
       "Draft is in memory only; browser storage is unavailable.";
@@ -1056,9 +1069,21 @@ document.addEventListener("click", async (event) => {
         form.querySelector("#decision-error").textContent = "";
       if (form.querySelector("#revision-preview"))
         form.querySelector("#revision-preview").innerHTML = "";
-      saveDraft(form);
-      form.querySelector(".draft-note").textContent =
-        "Latest basis loaded. Your draft values remain; inspect and preview again.";
+      if (form.id === "decision-form") {
+        // Refresh the review choices and lineage together. Keep this tab's
+        // editable fields, but never carry a review onto a different basis.
+        const latest = document.createElement("template");
+        latest.innerHTML = decisionForm(seed, state, id);
+        for (const selector of [".review-box", ".assumption-list"]) {
+          detailDialog.querySelector(selector).replaceWith(latest.content.querySelector(selector));
+        }
+        saveDraft(form, { rebasingDecision: true });
+        form.querySelector('input[name="reviewed"]').focus();
+      } else {
+        saveDraft(form);
+        form.querySelector(".draft-note").textContent =
+          "Latest basis loaded. Your draft values remain; inspect and preview again.";
+      }
     }
     if (target.hasAttribute("data-apply-import") && pendingImport)
       await replaceWorkspace(pendingImport);
