@@ -560,6 +560,81 @@ test("saving an assessment preserves a newer draft from another tab", async ({ p
   await other.close();
 });
 
+const openAssessment = async (page) => {
+  await page.getByRole("link", { name: "Decisions", exact: true }).click();
+  await page.getByRole("button", { name: "Review assessment" }).first().click();
+};
+
+test("rebasing a decision refreshes the assumptions and requires a new review selection", async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.goto("/");
+  await openAssessment(page);
+  await openAssessment(other);
+  const notes = page.getByLabel("Research notes", { exact: true });
+  const owner = page.getByLabel("Owner", { exact: true });
+  const revised = "The revised assumption requires a new assessment.";
+  const individual = page.locator('input[name="assumptionIds"][value="A-P-G01-2"]');
+  await notes.fill("Keep these draft notes.");
+  await owner.fill("Local reviewer");
+  await individual.check();
+  await page.locator('input[name="reviewed"]').check();
+
+  await other.locator('[data-edit-assumption="A-P-G01-2"]').click();
+  await other.getByLabel("Assumption statement", { exact: true }).fill(revised);
+  await reason(other, "Clarify the example's scope.");
+  await other.getByRole("button", { name: "Save assumption revision" }).click();
+  await expect(dialog(other)).not.toBeVisible();
+  const save = page.getByRole("button", { name: "Save local assessment" });
+  await save.click();
+  await expect(page.locator(".workflow-error")).toContainText("changed in another tab");
+  await page.getByRole("button", { name: "Use latest basis and preview again" }).click();
+  await expect(page.locator(".review-box")).toContainText(revised);
+  await expect(page.locator(".assumption-list")).toContainText(revised);
+  await expect(page.locator(".review-box input:checked")).toHaveCount(0);
+  expect((await stored(page)).workspace.events).toHaveLength(1);
+
+  await page.reload();
+  await openAssessment(page);
+  await expect(notes).toHaveValue("Keep these draft notes.");
+  await expect(owner).toHaveValue("Local reviewer");
+  await expect(page.locator(".review-box input:checked")).toHaveCount(0);
+  await save.click();
+  await expect(dialog(page)).not.toBeVisible();
+  const events = (await stored(page)).workspace.events;
+  expect(events.map((event) => event.type)).toEqual(["assumption_update", "decision_saved"]);
+  await openAssessment(page);
+  await individual.check();
+  await save.click();
+  await expect(dialog(page)).not.toBeVisible();
+  const reviews = (await stored(page)).workspace.events.filter((event) => event.type === "assumption_review");
+  expect(reviews).toHaveLength(1);
+  expect(reviews[0].expectedRevision).toBe(events[0].id);
+  await other.close();
+});
+
+test("rebasing a decision preserves a newer draft in another tab", async ({ page, context }) => {
+  await openAssessment(page);
+  const notes = page.getByLabel("Research notes", { exact: true });
+  await notes.fill("Earlier assessment still being edited.");
+  await notes.blur();
+  const other = await context.newPage();
+  await other.goto("/");
+  await saveDecision(other, "Change the saved assessment.", false);
+  await openAssessment(other);
+  await other.getByLabel("Research notes", { exact: true }).fill("Later draft from another tab.");
+  await other.getByLabel("Research notes", { exact: true }).blur();
+  const newer = await savedDrafts(other);
+  const save = page.getByRole("button", { name: "Save local assessment" });
+  await save.click();
+  await page.getByRole("button", { name: "Use latest basis and preview again" }).click();
+  await expect(notes).toHaveValue("Earlier assessment still being edited.");
+  expect(await savedDrafts(page)).toEqual(newer);
+  await save.click();
+  await expect(dialog(page)).not.toBeVisible();
+  expect(await savedDrafts(other)).toEqual(newer);
+  await other.close();
+});
+
 test("two-tab conflict retains draft and explicit rebase previews the actual latest basis", async ({
   page,
   context,
