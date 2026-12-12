@@ -100,6 +100,8 @@ function focusTarget(target) {
 function render() {
   const key = focusKey(document.activeElement) ?? pendingFocus;
   paint();
+  const localImport = app.querySelector('[data-action="preview-local"]');
+  if (localImport) localImport.disabled = busy;
   pendingFocus = null;
   if (key === undefined || key === null) return;
   const target = (key && app.querySelector(key)) || app.querySelector("#panel-title");
@@ -171,6 +173,16 @@ async function commit(input) {
   // A new period must carry this commit: download the current period again.
   confirmRollover = false;
   return result;
+}
+// A backup download applies only to its own preview. Invalidate both
+// choices before reading a replacement, even if that read fails.
+function clearTransferPreviews() {
+  importPreview = null;
+  restorePreview = null;
+  restoreExpected = null;
+  delete draft.raw;
+  delete draft.backedUp;
+  delete draft.restoreBackedUp;
 }
 async function run(fn) {
   if (busy) return;
@@ -275,14 +287,14 @@ app.addEventListener("click", (event) => {
   if (action === "confirm-restore") {
     run(async () => {
       review = await reviewStore.replace(restoreExpected, restorePreview);
-      restorePreview = null;
-      importPreview = null;
+      clearTransferPreviews();
       draft = {};
       selected = null;
     });
     return;
   }
   if (action === "preview-local") {
+    clearTransferPreviews();
     try {
       const raw = localStorage.getItem("stable-desk:v2");
       if (!raw)
@@ -367,7 +379,7 @@ app.addEventListener("click", (event) => {
         action === "create" ? null : JSON.parse(draft.raw),
       );
       review = await reviewStore.replace(null, initial);
-      importPreview = null;
+      clearTransferPreviews();
       draft = {};
     });
     return;
@@ -421,30 +433,25 @@ app.addEventListener("click", async (event) => {
   }
 });
 app.addEventListener("change", (event) => {
-  if (event.target.id === "restore-file") {
-    const file = event.target.files[0];
-    if (!file) return;
-    run(async () => {
-      restorePreview = null;
-      draft.restoreBackedUp = false;
-      const expected = review;
-      if (file.size > IMPORT_LIMIT_BYTES) throw new Error("Import exceeds 4 MB.");
-      const parsed = validateReview(JSON.parse(await file.text()));
+  const { id, files } = event.target;
+  if (busy || (id !== "restore-file" && id !== "import-file")) return;
+  const file = files[0];
+  if (!file) return;
+  clearTransferPreviews();
+  run(async () => {
+    if (file.size > IMPORT_LIMIT_BYTES) throw new Error("Import exceeds 4 MB.");
+    const expected = review;
+    const raw = await file.text();
+    if (id === "restore-file") {
+      const parsed = validateReview(JSON.parse(raw));
       reviewStore.assertCurrent(expected);
       restoreExpected = expected;
       restorePreview = parsed;
-    });
-  }
-  if (event.target.id === "import-file") {
-    const file = event.target.files[0];
-    if (!file) return;
-    run(async () => {
-      if (file.size > IMPORT_LIMIT_BYTES) throw new Error("Import exceeds 4 MB.");
-      const raw = await file.text();
+    } else {
       importPreview = parseV2Import(raw);
       draft = { raw, backedUp: false };
-    });
-  }
+    }
+  });
 });
 try {
   const response = await fetch(new URL("../data/baseline.json", import.meta.url));
