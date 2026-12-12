@@ -494,6 +494,72 @@ test("interrupted drafts recover and repeated commits produce one revision", asy
   );
 });
 
+const savedDrafts = (page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("stable-desk:drafts-v2")));
+
+test("committing a preview preserves later edits to the same recovered draft", async ({ page, context }) => {
+  await edit(page, "E-G03");
+  const field = (tab) => tab.getByLabel("Claim statement", { exact: true });
+  const original = await field(page).inputValue();
+  await field(page).fill(original + " First revision.");
+  await reason(page);
+  await preview(page);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await edit(other, "E-G03");
+  await expect(other.locator(".draft-note")).toContainText("Recovered");
+  const later = original + " Later draft.";
+  await field(other).fill(later);
+  await reason(other, "Keep this newer local note.");
+  await other.getByLabel("Reason for this change", { exact: true }).blur();
+  const snapshot = await savedDrafts(other);
+  await commit(page);
+  expect(await savedDrafts(other)).toEqual(snapshot);
+  await other.reload();
+  await edit(other, "E-G03");
+  await expect(field(other)).toHaveValue(later);
+  await other.getByRole("button", { name: "Use latest basis and preview again" }).click();
+  await preview(other);
+  await expect(other.locator("#revision-preview")).toContainText("First revision.");
+  await commit(other);
+  expect((await stored(other)).workspace.events).toHaveLength(2);
+  expect(await savedDrafts(other)).toEqual({});
+  await other.close();
+});
+
+test("saving an assessment preserves a newer draft from another tab", async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.goto("/");
+  const notes = (tab) => tab.getByLabel("Research notes", { exact: true });
+  const open = async (tab) => {
+    await tab.getByRole("link", { name: "Decisions", exact: true }).click();
+    await tab.getByRole("button", { name: "Review assessment" }).first().click();
+  };
+  await open(page);
+  await open(other);
+  await notes(other).fill("Only the second tab has notes.");
+  await notes(other).blur();
+  const original = await savedDrafts(other);
+  await page.getByRole("button", { name: "Save local assessment" }).click();
+  await expect(page.locator(".workflow-error")).toContainText("Add a note");
+  expect(await savedDrafts(other)).toEqual(original);
+
+  await notes(page).fill("First local assessment.");
+  await notes(page).blur();
+  await notes(other).fill("More recent assessment.");
+  await notes(other).blur();
+  const snapshot = await savedDrafts(other);
+  await page.getByRole("button", { name: "Save local assessment" }).click();
+  await expect(dialog(page)).not.toBeVisible();
+  expect(await savedDrafts(other)).toEqual(snapshot);
+  await other.reload();
+  await open(other);
+  await expect(notes(other)).toHaveValue("More recent assessment.");
+  expect((await stored(other)).workspace.events).toHaveLength(1);
+  await other.close();
+});
+
 test("two-tab conflict retains draft and explicit rebase previews the actual latest basis", async ({
   page,
   context,
