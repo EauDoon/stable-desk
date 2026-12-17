@@ -773,3 +773,64 @@ test("the review footer shows the version last exported from this browser", asyn
     ).toBe(true);
   }
 });
+
+for (const action of ["reset", "rollover", "check", "restore"]) {
+  test("a successful " + action + " retires previews and confirmations for the previous review", async () => {
+    await page.goto("/review.html");
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await button("Start from public baseline").click();
+    await button("Check source now").click();
+    await expect(page.locator(".footer")).toContainText("Version 1");
+    const saved = await page.evaluate(() => localStorage.getItem("stable-desk:review"));
+    await page.locator("#restore-file").setInputFiles({
+      name: "review.json", mimeType: "application/json", buffer: Buffer.from(saved),
+    });
+    await button("Download backup before restore").click();
+    await button("Start new review period").click();
+    await button("Reset local review").click();
+    const actions = {
+      reset: "Confirm erase local review",
+      rollover: "Confirm new review period",
+      check: "Check source now",
+      restore: "Confirm restore",
+    };
+    for (const name of Object.values(actions)) await expect(button(name)).toBeEnabled();
+    await button(actions[action]).click();
+    await expect(page.getByRole("heading", { name: "Restore preview" })).toHaveCount(0);
+    for (const name of [actions.reset, actions.rollover, actions.restore]) await expect(button(name)).toHaveCount(0);
+    const current = await page.evaluate(() => JSON.parse(localStorage.getItem("stable-desk:review")));
+    if (action === "reset") {
+      expect(current).toBeNull();
+      await button("Start from public baseline").click();
+      await expect(page.locator(".footer")).toContainText("Version 0");
+      await expect(button(actions.rollover)).toHaveCount(0);
+    } else if (action === "restore") {
+      expect(current).toEqual(JSON.parse(saved));
+    } else if (action === "check") {
+      expect(current.version).toBe(2);
+    } else {
+      expect(current.journal[0].carriedFrom.eventHash).toBe(JSON.parse(saved).journal[0].eventHash);
+    }
+  });
+}
+
+test("a refused restore keeps the current review and its pending reset", async () => {
+  await page.goto("/review.html");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Start from public baseline").click();
+  await expect(page.locator(".footer")).toContainText("Version 0");
+  const saved = await page.evaluate(() => localStorage.getItem("stable-desk:review"));
+  await button("Check source now").click();
+  await expect(page.locator(".footer")).toContainText("Version 1");
+  const current = await page.evaluate(() => localStorage.getItem("stable-desk:review"));
+  await button("Reset local review").click();
+  await page.locator("#restore-file").setInputFiles({
+    name: "older.json", mimeType: "application/json", buffer: Buffer.from(saved),
+  });
+  await button("Download backup before restore").click();
+  await button("Confirm restore").click();
+  await expect(page.getByRole("alert")).toContainText("predates");
+  await expect(button("Confirm erase local review")).toBeEnabled();
+  await expect(button("Confirm restore")).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem("stable-desk:review"))).toBe(current);
+});

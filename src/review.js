@@ -170,8 +170,7 @@ async function commit(input) {
   if (result.duplicate) return result;
   const saved = await reviewStore.write(review, result.state);
   review = saved;
-  // A new period must carry this commit: download the current period again.
-  confirmRollover = false;
+  retireReviewActions();
   return result;
 }
 // A backup download applies only to its own preview. Invalidate both
@@ -183,6 +182,16 @@ function clearTransferPreviews() {
   delete draft.raw;
   delete draft.backedUp;
   delete draft.restoreBackedUp;
+}
+// Downloads and confirmations refer to one saved review. Retire them
+// only after a successful write, so a refused change preserves the draft.
+function retireReviewActions() {
+  clearTransferPreviews();
+  confirmReset = false;
+  resetRaw = null;
+  confirmRollover = false;
+  rolloverRaw = null;
+  recoveryVersions = null;
 }
 async function run(fn) {
   if (busy) return;
@@ -287,7 +296,7 @@ app.addEventListener("click", (event) => {
   if (action === "confirm-restore") {
     run(async () => {
       review = await reviewStore.replace(restoreExpected, restorePreview);
-      clearTransferPreviews();
+      retireReviewActions();
       draft = {};
       selected = null;
     });
@@ -352,10 +361,9 @@ app.addEventListener("click", (event) => {
       }
       const previous = review.version;
       review = await reviewStore.rollover(review, rolloverReview(review, ACTOR));
-      confirmRollover = false;
+      retireReviewActions();
       selected = null;
       draft = {};
-      recoveryVersions = null;
       notice = `New review period started at version ${review.version}, carried from version ${previous}. The previous period is in the downloaded file and the recovery copies.`;
     });
     return;
@@ -366,8 +374,7 @@ app.addEventListener("click", (event) => {
       review = null;
       selected = null;
       draft = {};
-      confirmReset = false;
-      recoveryVersions = null;
+      retireReviewActions();
     });
     return;
   }
