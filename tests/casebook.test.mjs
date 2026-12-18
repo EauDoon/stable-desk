@@ -1,4 +1,5 @@
 import test from "node:test";
+import { restorePlan } from "../src/casebook-store.js";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import {
@@ -73,6 +74,19 @@ const verdict = {
 const run = (...commands) =>
   commands.reduce((b, c) => append(b, c, at), emptyBook());
 const current = (book) => replay(book)[0];
+
+test("restore previews distinguish extensions, identical journals, older backups and branches", () => {
+  const first = run(intake);
+  const next = run(intake, capture("alpha"));
+  const branch = run(intake, capture("beta"));
+  assert.equal(restorePlan(first, next).allowed, true);
+  assert.match(restorePlan(first, next).message, /add 1 new event/);
+  assert.match(restorePlan(next, next).message, /no new events/);
+  assert.equal(restorePlan(next, first).allowed, false);
+  assert.match(restorePlan(next, first).message, /ends before local event #2/);
+  assert.equal(restorePlan(next, branch).allowed, false);
+  assert.match(restorePlan(next, branch).message, /differ at event #2/);
+});
 
 test("case intake commits the review question, deadline, sources and acceptance policy", () => {
   const book = run(intake);

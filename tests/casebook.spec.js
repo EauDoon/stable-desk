@@ -213,6 +213,7 @@ test("journal backup restores in a fresh browser and refuses truncated, malforme
     });
   }
   await choose(stale, backup);
+  await expect(stale.getByText(/These journals match/)).toBeVisible();
   await expect(
     stale.getByText("Restore preview", { exact: true }),
   ).toBeVisible();
@@ -223,9 +224,11 @@ test("journal backup restores in a fresh browser and refuses truncated, malforme
   );
   await stale.getByRole("button", { name: "Confirm restore" }).click();
   await expect(stale.getByRole("alert")).toContainText("changed");
+  const retained = await download(page, "Download casebook backup");
   await choose(page, early);
-  await page.getByRole("button", { name: "Confirm restore" }).click();
-  await expect(page.getByRole("alert")).not.toBeEmpty();
+  await expect(page.getByRole("status")).toContainText("ends before local event #2");
+  await expect(page.getByRole("button", { name: "Confirm restore" })).toHaveCount(0);
+  expect(await download(page, "Download casebook backup")).toEqual(retained);
   await choose(page, "{broken import");
   await expect(
     page.getByRole("button", { name: "Confirm restore" }),
@@ -237,7 +240,11 @@ test("journal backup restores in a fresh browser and refuses truncated, malforme
     await freezeClock(fresh);
     const recovery = await fresh.newPage();
     await recovery.goto(new URL("/casebook.html", page.url()).href);
+    await choose(recovery, early);
+    await recovery.getByRole("button", { name: "Confirm restore" }).click();
+    await expect(recovery.getByRole("status")).toHaveText("Casebook restored.");
     await choose(recovery, backup);
+    await expect(recovery.getByText(/Restore will add 1 new event/)).toBeVisible();
     await expect(
       recovery.getByText("Restore preview", { exact: true }),
     ).toBeVisible();

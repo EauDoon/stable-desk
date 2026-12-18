@@ -30,6 +30,7 @@ import {
   readBook,
   registerDispute,
   restoreBook,
+  restorePlan,
   saveCommand,
 } from "./casebook-store.js";
 import {
@@ -661,20 +662,22 @@ function caseImport() {
 }
 
 function backup() {
+  const cases = preview?.kind === "backup" ? replay(preview.book) : [];
+  const count = (n, label) => n + " " + label + (n === 1 ? "" : "s");
   return `<section class="cb-card"><h2>Backup and recovery</h2><p class="cb-help">Download the full journal to move or recover this casebook. Preview a backup before restoring it. A restore can extend the current journal. To inspect an unrelated backup, use a fresh browser profile.</p>
     <div class="cb-controls"><button class="button" data-action="backup">Download casebook backup</button>
       <label>Preview casebook backup<input type="file" accept=".json,application/json" data-file></label>
       <button class="button" id="cb-reload" data-action="reload">Load latest saved casebook</button></div>
     ${
       preview?.kind === "backup"
-        ? `<div class="cb-block"><strong>Restore preview</strong><p>${preview.book.events.length} events · ${replay(preview.book).length} cases. Current journal has ${book.events.length} events.</p><p class="cb-meta">Last backup event · ${esc(preview.book.events.at(-1)?.at ?? "Empty journal")}</p>
+        ? `<div class="cb-block"><strong>Restore preview</strong><p>${esc(preview.plan.message)}</p><p>${count(preview.book.events.length, "event")} · ${count(cases.length, "case")}. Current journal has ${count(book.events.length, "event")}.</p><p class="cb-meta">Last backup event · ${esc(preview.book.events.at(-1)?.at ?? "Empty journal")}</p>
       ${list(
-        replay(preview.book).map(
+        cases.map(
           (item) => esc(item.title) + " · " + esc(item.owner),
         ),
         "No cases in this backup.",
       )}
-      <button class="button" data-action="restore">Confirm restore</button> <button class="button" data-action="cancel">Cancel restore</button></div>`
+      ${preview.plan.allowed ? '<button class="button" data-action="restore">Confirm restore</button>' : ""} <button class="button" data-action="cancel">Cancel restore</button></div>`
         : ""
     }</section>`;
 }
@@ -1375,9 +1378,12 @@ app.addEventListener("change", (event) => {
       status.textContent =
         "Case package validated. Inspect its history before importing.";
     } else {
-      preview = { kind: "backup", expected, book: validateBook(raw) };
-      status.textContent =
-        "Backup validated. Inspect the preview before restoring.";
+      const incoming = validateBook(raw);
+      const plan = restorePlan(expected, incoming);
+      preview = { kind: "backup", expected, book: incoming, plan };
+      status.textContent = plan.allowed
+        ? "Backup validated. Inspect the preview before restoring."
+        : "Backup cannot extend this journal. " + plan.message;
     }
     render();
     if (decisionFile) checkTip();
