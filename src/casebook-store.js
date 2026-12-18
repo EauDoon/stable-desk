@@ -79,15 +79,35 @@ export function saveCommand(expected, command) {
       : append(current, command);
   });
 }
+// Both journals have already passed replay. Compare their ordered histories
+// in the preview and again against the saved journal inside the transaction.
+export function restorePlan(current, incoming) {
+  const local = current.events;
+  const backup = incoming.events;
+  let shared = 0;
+  while (shared < local.length && shared < backup.length &&
+         local[shared].hash === backup[shared].hash) shared++;
+  if (shared < local.length) {
+    const reason = shared === backup.length
+      ? `This backup ends before local event #${shared + 1}.`
+      : `The histories differ at event #${shared + 1}.`;
+    return { allowed: false, message: reason + " Use an empty browser profile to inspect this backup." };
+  }
+  const added = backup.length - shared;
+  return {
+    allowed: true,
+    message: added
+      ? `Restore will add ${added} new event${added === 1 ? "" : "s"}. Existing events stay unchanged.`
+      : "These journals match. There are no new events to restore.",
+  };
+}
+
 export function restoreBook(expected, replacement) {
   return access((current) => {
     compare(current, expected);
     const incoming = validateBook(serializeBook(replacement));
-    const count = current.events.length;
-    if (count && incoming.events[count - 1]?.hash !== tip(current))
-      throw new Error(
-        "Restore would discard or replace existing case history. Use an empty browser profile for this backup.",
-      );
+    const plan = restorePlan(current, incoming);
+    if (!plan.allowed) throw new Error(plan.message);
     return incoming;
   });
 }
