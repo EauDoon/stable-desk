@@ -3,16 +3,17 @@ import { parseArgs } from "node:util";
 import { parseV2Import, IMPORT_LIMIT_BYTES } from "../src/workspace.js";
 import { changeReport } from "../src/change-report.js";
 
-const USAGE = `Usage: npm run report:changes -- <export.json> [--profile <id>]
-       node scripts/change-report.mjs <export.json> [--profile <id>]
+const USAGE = `Usage: npm run report:changes -- <export.json> [--profile <id>] [--all-profiles]
+       node scripts/change-report.mjs <export.json> [--profile <id>] [--all-profiles]
 
-Prints a Markdown change report for one profile of a desk export: every
+Prints a Markdown report for one or all profiles in a desk export, with each
 committed change with reviewer, time, rationale and before and after values,
 then the records that differ from the repository baseline. Accepts any file
 the desk imports: a v1 or v2 workspace export, a generic baseline, or Source
 review's "Export adopted workspace". Reads the file only; writes nothing.
 
   --profile <id>  report this profile (default: the export's active profile)
+  --all-profiles  report every profile, active first (omit --profile)
   -h, --help      print this help and exit
 
 Exit codes: 0 report printed, 1 unreadable or invalid file, 2 usage error.`;
@@ -24,6 +25,7 @@ function parseCli(argv) {
       args: argv,
       options: {
         profile: { type: "string" },
+        "all-profiles": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
       strict: true,
@@ -43,7 +45,9 @@ function parseCli(argv) {
     };
   if (values.profile !== undefined && !values.profile.trim())
     return { exit: 2, error: "Invalid --profile: give a profile ID." };
-  return { file: positionals[0], profile: values.profile };
+  if (values["all-profiles"] && values.profile !== undefined)
+    return { exit: 2, error: "Choose --profile or --all-profiles, not both." };
+  return { file: positionals[0], profile: values.profile, allProfiles: values["all-profiles"] };
 }
 
 const cli = parseCli(process.argv.slice(2));
@@ -60,7 +64,7 @@ else if (cli.error) {
     const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
     const { seed, workspace } = parseV2Import(text);
     process.stdout.write(
-      changeReport(seed, workspace, cli.profile ? { profileId: cli.profile } : {}),
+      changeReport(seed, workspace, { profileId: cli.profile, allProfiles: cli.allProfiles }),
     );
   } catch (error) {
     console.error(`Cannot report on ${cli.file}: ${error.message}`);
