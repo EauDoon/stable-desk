@@ -6,7 +6,7 @@ import {
 } from "./workspace.js";
 import { mdInline } from "./review-model.js";
 
-// A readable Markdown record of one profile's committed desk changes, and of
+// A readable Markdown record of committed changes by profile, and of
 // the records that now differ from the repository baseline: the checklist a
 // maintainer works through before promoting reviewed public context into
 // data/baseline.json (docs/UPDATING.md). It reads the workspace and writes
@@ -51,10 +51,7 @@ function eventLines(event) {
   return lines;
 }
 
-function differences(seed, state) {
-  const baseline = projectWorkspace(seed, createWorkspace(seed)).profiles[
-    seed.profile.id
-  ];
+function differences(baseline, state) {
   const lines = [];
   if (!same(state.profile, baseline.profile))
     lines.push(
@@ -79,40 +76,25 @@ function differences(seed, state) {
   return lines;
 }
 
-export function changeReport(
-  seed,
-  ws,
-  { profileId = ws.activeProfileId, generatedAt = new Date().toISOString() } = {},
-) {
-  const projection = projectWorkspace(seed, ws);
-  const state = projection.profiles[profileId];
-  if (!state) throw new Error(`Unknown profile ${profileId}.`);
-  const events = ws.events.filter((e) => e.profileId === profileId);
-  const diff = differences(seed, state);
-  const baselineDecisions = projectWorkspace(seed, createWorkspace(seed)).profiles[seed.profile.id].decisions;
+function profileLabel(p) {
+  return `${mdInline(p.name)} (${mdInline(p.ticker)}), ${p.mode === "fictional_demo" ? "fictional demo" : "real research subject, unverified"}, ${mdInline(p.id)}`;
+}
+
+function profileChanges(baseline, state, events, heading) {
+  const diff = differences(baseline, state);
+  const baselineDecisions = baseline.decisions;
   const assessments = Object.entries(state.decisions)
     .filter(([id, decision]) => !same(decision.value, baselineDecisions[id]?.value))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([id, decision]) => `- Decision ${mdInline(id)}: ${mdInline(decision.value.status)}; changed fields: ${changedFields(baselineDecisions[id]?.value, decision.value).map(mdInline).join(", ")}.`);
-  const p = state.profile;
   return [
-    "# Stable Desk change report",
-    "",
-    `- Workspace: ${mdInline(ws.id)}`,
-    `- Workspace head: ${mdInline(workspaceHead(ws))}`,
-    `- Dataset: ${mdInline(seed.meta.version)}, public baseline as of ${mdInline(seed.meta.asOf)}`,
-    `- Profile: ${mdInline(p.name)} (${mdInline(p.ticker)}), ${p.mode === "fictional_demo" ? "fictional demo" : "real research subject, unverified"}, ${mdInline(p.id)}`,
-    `- Generated: ${mdInline(generatedAt)}`,
-    "",
-    "Reviewer labels are local and unauthenticated. This record is read from a browser-local workspace and is not signed. Generic Stablecoin (STABLE) is fictional, and a configured research subject stays unverified. Nothing here verifies a claim or approves a commercial action.",
-    "",
-    `## Committed changes (${events.length})`,
+    `${heading} Committed changes (${events.length})`,
     "",
     ...(events.length
       ? events.flatMap(eventLines)
       : ["- No committed changes for this profile."]),
     "",
-    `## Differences from the repository baseline (${diff.length})`,
+    `${heading} Differences from the repository baseline (${diff.length})`,
     "",
     "Profile, source, evidence and assumption fields that differ from data/baseline.json. See docs/UPDATING.md before promoting public context.",
     "",
@@ -121,5 +103,42 @@ export function changeReport(
     `Local decision differences (${assessments.length}); these assessments are not public-context promotion candidates:`,
     ...(assessments.length ? assessments : ["- No local decision differences."]),
     "",
+  ];
+}
+
+export function changeReport(
+  seed,
+  ws,
+  { profileId, allProfiles = false, generatedAt = new Date().toISOString() } = {},
+) {
+  if (allProfiles && profileId !== undefined)
+    throw new Error("Choose one profile or all profiles.");
+  const { profiles } = projectWorkspace(seed, ws);
+  const selected = profileId === undefined ? ws.activeProfileId : profileId;
+  if (!Object.hasOwn(profiles, selected)) throw new Error(`Unknown profile ${selected}.`);
+  const ids = allProfiles
+    ? [selected, ...Object.keys(profiles).filter((id) => id !== selected).sort()]
+    : [selected];
+  const events = new Map(ids.map((id) => [id, []]));
+  for (const event of ws.events) events.get(event.profileId)?.push(event);
+  const baseline = projectWorkspace(seed, createWorkspace(seed)).profiles[seed.profile.id];
+  return [
+    "# Stable Desk change report",
+    "",
+    `- Workspace: ${mdInline(ws.id)}`,
+    `- Workspace head: ${mdInline(workspaceHead(ws))}`,
+    `- Dataset: ${mdInline(seed.meta.version)}, public baseline as of ${mdInline(seed.meta.asOf)}`,
+    ...(allProfiles
+      ? [`- Profiles: ${ids.length} (${ws.events.length} committed changes)`,
+         `- Active profile: ${mdInline(selected)}`]
+      : [`- Profile: ${profileLabel(profiles[selected].profile)}`]),
+    `- Generated: ${mdInline(generatedAt)}`,
+    "",
+    "Reviewer labels are local and unauthenticated. This record is read from a browser-local workspace and is not signed. Generic Stablecoin (STABLE) is fictional, and a configured research subject stays unverified. Nothing here verifies a claim or approves a commercial action.",
+    "",
+    ...ids.flatMap((id) => [
+      ...(allProfiles ? [`## Profile: ${profileLabel(profiles[id].profile)}`, ""] : []),
+      ...profileChanges(baseline, profiles[id], events.get(id), allProfiles ? "###" : "##"),
+    ]),
   ].join("\n");
 }
