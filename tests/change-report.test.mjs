@@ -212,3 +212,38 @@ test("the change report CLI reads an export saved with a UTF-8 byte order mark, 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the all-profiles CLI groups every event once and keeps single reports scoped", () => {
+  const fixture = "tests/compat/v4.1-desk-workspace.json";
+  const { workspace } = parseV2Import(deskRaw);
+  const other = workspace.events.find((e) => e.type === "profile_created").profileId;
+  const report = cli(fixture, "--all-profiles");
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /^- Profiles: 2 \(7 committed changes\)$/m);
+  const [, active, second] = report.stdout.split(/^## Profile: /m);
+  assert.ok(active.includes(workspace.activeProfileId));
+  assert.ok(second.includes(other));
+  const eventLines = (text) => text.match(/^- #.*$/gm);
+  assert.deepEqual(eventLines(active), eventLines(cli(fixture).stdout));
+  assert.deepEqual(eventLines(second), eventLines(cli(fixture, "--profile", other).stdout));
+  assert.match(active, /^### Committed changes \(6\)$/m);
+  assert.match(second, /^### Committed changes \(1\)$/m);
+  assert.equal(eventLines(report.stdout).length, 7);
+  const mixed = cli(fixture, "--profile", other, "--all-profiles");
+  assert.equal(mixed.status, 2);
+  assert.equal(mixed.stdout, "");
+  const invalid = cli("tests/compat/5.3-ruled-case.json", "--all-profiles");
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stdout, "");
+});
+
+test("the workspace report leads with the selected profile and includes profiles with no changes", () => {
+  const { seed: data, workspace } = parseV2Import(deskRaw);
+  const other = workspace.events.find((e) => e.type === "profile_created").profileId;
+  const options = { allProfiles: true, generatedAt: TEST_NOW };
+  const report = changeReport(data, { ...workspace, activeProfileId: other }, options);
+  assert.ok(report.split(/^## Profile: /m)[1].includes(other));
+  const empty = changeReport(seed, createWorkspace(seed, "WS-report-empty"), options);
+  assert.match(empty, /^### Committed changes \(0\)$/m);
+  assert.match(empty, /No committed changes for this profile/);
+});

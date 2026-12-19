@@ -17,6 +17,8 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+- Review all profiles from an exported workspace in one Markdown report with `report:changes -- export.json --all-profiles`.
+
 - Casebook backup previews show how many events a restore would add and identify the first missing or different event before confirmation.
 
 - Clear outdated restore previews and reset or rollover confirmations after a review changes. A refused restore keeps the current review and its pending choices.
