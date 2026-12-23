@@ -767,6 +767,16 @@ function render(focus = false) {
   if (focus) app.querySelector("[data-case-heading]")?.focus();
 }
 
+// The worked example sits at the end of the page. Its steps change the case
+// record above it, so bring the panel back into view after each one.
+function showExample() {
+  const heading = app.querySelector("#issuer-review h2");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.closest("section").scrollIntoView({ block: "start" });
+}
+
 // A sleeping tab can cross a UTC deadline while an operator has a form open.
 // Update the calculated sections without replacing their in-progress fields.
 function refreshDay() {
@@ -1142,10 +1152,12 @@ app.addEventListener("submit", (event) => {
       notifySaved();
       preview = null;
       render();
+      showExample();
       status.textContent = "Selected issuer evidence recorded.";
       return;
     }
     const command = readCommand(formElement);
+    const inExample = Boolean(formElement.closest("#issuer-review"));
     try {
       book = await saveCommand(book, command);
     } catch (error) {
@@ -1169,6 +1181,7 @@ app.addEventListener("submit", (event) => {
     through = null;
     preview = null;
     render();
+    if (inExample) showExample();
     status.textContent = "Saved to this browser.";
   });
 });
@@ -1226,6 +1239,7 @@ app.addEventListener("click", (event) => {
       preview = null;
       notifySaved();
       render();
+      showExample();
       status.textContent = "Opened " + example.label.toLowerCase() + ".";
       return;
     }

@@ -224,10 +224,40 @@ function reviews(cases) {
   return found;
 }
 
+/** The casebook as it stood at the end of a UTC day. */
+export function bookOn(book, day) {
+  const later = book.events.findIndex((event) => event.at.slice(0, 10) > day);
+  return later < 0 ? book : { ...book, events: book.events.slice(0, later) };
+}
+
+// A link target that keeps its exact address when the file is rendered.
+const linkOf = (url) =>
+  `<${url.replace(/[<>\s\\]/g, (character) => encodeURIComponent(character))}>`;
 const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
+
+// The last two labels of a host are a cautious guess at its owner. It asks for
+// a name when it groups two hosts that are in fact separate, such as x.co.uk.
+const siteOf = (host) => host.split(".").slice(-2).join(".");
+
+// Pages on one site do not count as two publishers just because the user left
+// the names blank. The user can still name two publishers on a shared host.
+function requirePublishers(lane, choice, hosts) {
+  if (choice.minPublishers < 2) return;
+  const seen = new Map();
+  choice.sources.forEach((source, i) => {
+    const site = siteOf(hosts[i]);
+    const named = Boolean(source.publisher.trim());
+    if (seen.has(site) && !(named && seen.get(site)))
+      throw Error(
+        `${lane.label}: these sources are on one site, ${site}. Use a page from a separate publisher, or name the publisher of each source.`,
+      );
+    seen.set(site, named);
+  });
+}
 
 function laneCommand(reviewId, name, choice, common) {
   const lane = byKey.get(choice.key);
+  const hosts = [];
   const sources = choice.sources.map((source, i) => {
     const url = source.url.trim();
     let host;
@@ -236,6 +266,7 @@ function laneCommand(reviewId, name, choice, common) {
     } catch (error) {
       throw Error(`${lane.label}, source ${i + 1}: ${error.message}`);
     }
+    hosts.push(host);
     return {
       id: `${lane.key}-${i + 1}`,
       title: source.title.trim() || lane.sources[i] || `Source ${i + 1}`,
@@ -244,6 +275,7 @@ function laneCommand(reviewId, name, choice, common) {
       url,
     };
   });
+  requirePublishers(lane, choice, hosts);
   return {
     type: "open",
     caseId: `kit.${reviewId}.${lane.key}`,
@@ -406,7 +438,7 @@ export function issuerSummary(book, reviewId, on = today()) {
       lines.push(`- Evidence in date until ${showDay(c.validUntil)}`);
     for (const { source, latest, condition } of assess(item, on).coverage) {
       lines.push(
-        `- Source: ${mdInline(source.title)}, ${mdInline(source.publisher)}, ${mdInline(source.url)}`,
+        `- Source: ${mdInline(source.title)}, ${mdInline(source.publisher)}, ${linkOf(source.url)}`,
         latest
           ? `  - ${mdInline(condition)}, observed ${showDay(latest.observed)} at ${mdInline(latest.locator)}, recorded by ${mdInline(latest.actor)}`
           : "  - No observation recorded",

@@ -3,13 +3,14 @@
 import { parseArgs } from "node:util";
 import { readBoundedUtf8 } from "./read-bounded.mjs";
 import { MAX_BYTES, validateBook } from "../src/casebook.js";
-import { issuerBoard, issuerSummary, STATES } from "../src/issuer-kit.js";
+import { bookOn, issuerBoard, issuerSummary, STATES } from "../src/issuer-kit.js";
 
 const usage = `Usage: node scripts/review-status.mjs CASEBOOK.json [--on YYYY-MM-DD] [--format json|md] [--started]
 
 Reports each issuer review in a downloaded casebook backup.
 
-  --on <day>       assess the evidence on this UTC day (default today)
+  --on <day>       report the casebook as it stood at the end of this UTC
+                   day (default today)
   --format <type>  json (default) or md
   --started        check only the questions that are open
 
@@ -30,6 +31,11 @@ function options(argv) {
   });
   if (values.help) return values;
   if (positionals.length !== 1) throw Error("Give one casebook file.");
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(values.on) ||
+    Number.isNaN(Date.parse(values.on))
+  )
+    throw Error("Give --on a real day as YYYY-MM-DD.");
   if (!["json", "md"].includes(values.format))
     throw Error("Use --format json or --format md.");
   return { ...values, file: positionals[0] };
@@ -39,7 +45,10 @@ try {
   const choice = options(process.argv.slice(2));
   if (choice.help) console.log(usage);
   else {
-    const book = validateBook(await readBoundedUtf8(choice.file, MAX_BYTES));
+    const book = bookOn(
+      validateBook(await readBoundedUtf8(choice.file, MAX_BYTES)),
+      choice.on,
+    );
     const board = issuerBoard(book, choice.on);
     const checked = board.flatMap((row) =>
       row.cells.filter(

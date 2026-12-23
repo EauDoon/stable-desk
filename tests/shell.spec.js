@@ -36,6 +36,16 @@ test("every page has the same four links and marks the open one", async ({
   }
 });
 
+test("the logo changes the view in place, so unsaved work survives", async ({
+  page,
+}) => {
+  await page.goto("/#evidence");
+  await page.evaluate(() => (window.stillHere = true));
+  await page.getByRole("banner").getByRole("link", { name: "Stable Desk" }).click();
+  await expect(page.locator("main h1")).toHaveText("Where could STABLE fit?");
+  expect(await page.evaluate(() => window.stillHere)).toBe(true);
+});
+
 test("the theme follows the system until the reader chooses, on every page", async ({
   page,
 }) => {
