@@ -240,9 +240,15 @@ const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
 const siteOf = (host) => host.split(".").slice(-2).join(".");
 
 // Pages on one site do not count as two publishers just because the user left
-// the names blank. The user can still name two publishers on a shared host.
+// the names blank. Two hosts on one site can pass when the user names both
+// publishers. One host never can, because the journal needs two hosts.
 function requirePublishers(lane, choice, hosts) {
   if (choice.minPublishers < 2) return;
+  const own = hosts.find((host, i) => hosts.indexOf(host) !== i);
+  if (own)
+    throw Error(
+      `${lane.label}: two sources are on ${own}. Use a page from a separate publisher on a different site, or change Sources required to 1 source.`,
+    );
   const seen = new Map();
   choice.sources.forEach((source, i) => {
     const site = siteOf(hosts[i]);

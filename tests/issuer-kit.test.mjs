@@ -122,12 +122,12 @@ test("an invalid question names itself and leaves the journal unchanged", () => 
   // Two pages on one host cannot meet a two-publisher minimum.
   refuse(
     { lanes: [lane("reserves", { sources: [one, { ...one, url: "https://one.example/b" }] })] },
-    /Reserves: .*one site/,
+    /Reserves: two sources are on one\.example/,
   );
-  // Names alone do not help: the journal also needs two hosts.
+  // Names do not help on one host, so the message does not ask for them.
   refuse(
     { lanes: [lane("reserves", { sources: [{ ...one, publisher: "A" }, { ...one, publisher: "B", url: "https://one.example/b" }] })] },
-    /Reserves: .*minimum/,
+    /Reserves: two sources are on one\.example/,
   );
   refuse({ owner: "" }, /Reserves: Invalid case owner|Reserves: Invalid/);
   assert.equal(book.events.length, 0);

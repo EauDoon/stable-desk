@@ -33,6 +33,15 @@ async function openReserves(page) {
   const heading = record(page).getByRole("heading").first();
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
+  expect(
+    await heading.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return document
+        .elementFromPoint(box.x + 8, box.y + box.height / 2)
+        ?.isSameNode(node);
+    }),
+    "nothing covers the heading",
+  ).toBe(true);
 }
 async function capture(page, title, passage) {
   const entry = page.getByRole("form", { name: "New evidence capture" });

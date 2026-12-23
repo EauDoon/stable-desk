@@ -850,6 +850,9 @@ function arrive() {
   if (!heading?.isConnected) return;
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
+  // The sticky message bar would cover the heading, so stop below it.
+  const bar = status.offsetHeight + alert.offsetHeight;
+  heading.style.scrollMarginTop = `${bar}px`;
   heading.scrollIntoView({ block: "start" });
 }
 
