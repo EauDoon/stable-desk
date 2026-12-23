@@ -49,6 +49,7 @@ test("read the issuer quickstart from home, export and independently inspect the
   await expect(panel(page)).toContainText("Cedar Quay USD");
   await expect(panel(page)).toContainText("26 Nov 2026 UTC");
   await expect(panel(page)).toContainText("25 Nov 2026 UTC");
+  await expect(panel(page).getByRole("heading").first()).toBeFocused();
   await expect(panel(page).getByRole("heading").first()).toBeInViewport();
   await button(panel(page), "Record selected evidence").click();
   await expect(panel(page).getByRole("heading").first()).toBeInViewport();

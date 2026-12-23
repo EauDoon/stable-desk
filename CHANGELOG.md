@@ -48,6 +48,7 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 - The atlas no longer states an old count of public sources.
 - The source review and atlas pages link to every other page.
 - Source buttons in the evidence list no longer sit inside the control that opens the record, which hid them from some assistive technology.
+- Opening a case moves the page and the keyboard focus to that case. Before, the focus went back to the top of the page.
 - Long values in the event history wrap inside the dialog.
 
 ## [5.11.0] - 2026-12-03

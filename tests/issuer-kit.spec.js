@@ -30,6 +30,9 @@ async function openReserves(page) {
   await link(page, "reserves", 1, "https://accountant.example/report");
   await form(page).getByRole("button", { name: "Open the chosen questions" }).click();
   await expect(form(page)).toBeHidden();
+  const heading = record(page).getByRole("heading").first();
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
 }
 async function capture(page, title, passage) {
   const entry = page.getByRole("form", { name: "New evidence capture" });

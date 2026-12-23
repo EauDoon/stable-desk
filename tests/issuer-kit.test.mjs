@@ -169,6 +169,11 @@ test("the board follows evidence, sign-off, expiry, contradiction and archive", 
 
   book = append(book, capture("liquidity", 1, { stance: "contradicts" }), at);
   assert.equal(stateOf(book, "liquidity").state, "contradicted");
+  // Age does not answer a contradiction.
+  const old = stateOf(book, "liquidity", "2027-04-01");
+  assert.equal(old.state, "contradicted");
+  assert.match(old.detail, /1 against/);
+  assert.match(issuerSummary(book, reviewId, "2027-04-01"), /contradicts \(stale\), observed 25 Feb 2027/);
   assert.equal(issuerBoard(book, "2027-03-01")[0].next.lane, "liquidity");
   book = append(book, decide("liquidity", "hold"), at);
   assert.equal(stateOf(book, "liquidity").state, "held");
