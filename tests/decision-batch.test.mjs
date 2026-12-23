@@ -45,6 +45,14 @@ test("independently pinned batch receipts distinguish matches, forks and unavail
     ]);
     assert.equal(receipt.results[1].observed, different.decisionHash);
     assert.equal(cli("--batch", manifest).stdout, mixed.stdout);
+    const workspace = join(dir, "workspace.json");
+    await writeFile(workspace, JSON.stringify(source.journal));
+    const compared = cli("--batch", manifest, "--against", workspace);
+    assert.equal(compared.status, 1);
+    const rows = JSON.parse(compared.stdout).results;
+    assert.deepEqual(rows.map(row => row.relation), ["local-later", "fork", undefined, undefined]);
+    assert.deepEqual(rows.map(({ relation, ...row }) => row), JSON.parse(mixed.stdout).results);
+    assert.equal(cli("--batch", manifest, "--against", join(dir, "missing")).status, 1);
     for (const [path, bytes] of Object.entries(files)) assert.equal(await readFile(join(dir, path), "utf8"), bytes);
 
     await writeFile(manifest, JSON.stringify({ format: "stable-desk-decision-batch/1", decisions: [decisions[0]] }));
