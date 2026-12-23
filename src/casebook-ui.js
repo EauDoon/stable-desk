@@ -66,6 +66,9 @@ import { createRenewals } from "./evidence-renewal-ui.js";
 import { recipientHistory } from "./duty-response-ui.js";
 import { createDutyHandoff, dutyHistory } from "./duty-handoff-ui.js";
 import { createNoticeTool } from "./source-notice-ui.js";
+import { createIssuerKit, laneGuide } from "./issuer-kit-ui.js";
+import { kitCase } from "./issuer-kit.js";
+import { showDay, showTime } from "./dates.js";
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
@@ -131,6 +134,22 @@ const notices = createNoticeTool({
     notifySaved();
     render();
     status.textContent = "Source notice follow-ups filed.";
+  },
+});
+const kit = createIssuerKit({
+  current: () => book,
+  today: dateNow,
+  run: act,
+  download,
+  open: openCase,
+  saved(next, opened, message) {
+    book = next;
+    caseId = opened;
+    through = null;
+    preview = null;
+    notifySaved();
+    render(true);
+    status.textContent = message;
   },
 });
 let channel;
@@ -273,9 +292,9 @@ function portfolio(cases) {
     rows.map(
       (item) =>
         `<button type="button" data-case="${esc(item.caseId)}">${esc(item.title)}</button>
-     <p>${esc(item.reason)}</p><p class="cb-meta">${esc(item.owner)} · due ${esc(item.due)}</p>`,
+     <p>${esc(item.reason)}</p><p class="cb-meta">${esc(item.owner)} · due ${esc(showDay(item.due))}</p>`,
     ),
-    "No work is queued.",
+    "No work is queued. Start an issuer review, or open a new case.",
   )}</section>
   <section class="cb-card"><h2>All cases</h2>${list(
     cases.map(
@@ -298,7 +317,7 @@ function sourceReference(source) {
 }
 
 function captureRecord(capture) {
-  return `<p class="cb-snapshot">${esc(capture.excerpt)}</p><p class="cb-meta">Event #${esc(capture.seq)} · observed ${esc(capture.observed)} · ${esc(capture.locator)} · ${esc(capture.stance)} · recorded by ${esc(capture.actor)}</p>`;
+  return `<p class="cb-snapshot">${esc(capture.excerpt)}</p><p class="cb-meta">Event #${esc(capture.seq)} · observed ${esc(showDay(capture.observed))} · ${esc(capture.locator)} · ${esc(capture.stance)} · recorded by ${esc(capture.actor)}</p>`;
 }
 
 function counted(count, one, many = one + "s") {
@@ -357,7 +376,7 @@ function replacementHistory(item) {
     const retired = item.captures.filter(
       (c) => c.sourceId === change.previousSource.id && c.seq < change.seq,
     );
-    return `<p><strong>Event #${esc(change.seq)}</strong> · ${esc(change.at)} · ${esc(change.actor)}</p>
+    return `<p><strong>Event #${esc(change.seq)}</strong> · ${esc(showTime(change.at))} · ${esc(change.actor)}</p>
       <p>Retired · ${sourceReference(change.previousSource)}</p><p>Successor · ${sourceReference(change.source)}</p>
       <p>${esc(change.reason)}</p>
       ${change.transferredIssues.length ? `<p>Escalations transferred · ${change.transferredIssues.map(esc).join(", ")}</p>` : ""}
@@ -372,8 +391,8 @@ function coverage(item, assessment) {
       const revisions = changes(item, source.id);
       return `<strong>${esc(source.title)}</strong><p class="cb-meta">${esc(source.publisher)} · ${esc(condition)}</p>
       <p class="cb-meta"><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></p>
-      ${access ? `<p class="cb-block">Open access failure · ${esc(access.kind)} · attempt ${esc(access.attemptId)} · retry owner ${esc(access.owner)} · due ${esc(access.due)} UTC</p>` : ""}
-      ${latest ? `<p>Last content capture · ${esc(latest.stance)}${latest.renewedFrom ? ` · Renewed evidence #${esc(latest.renewedFrom)}` : ""}${contentCondition === "stale" ? " · stale on this review date" : ""}</p><p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(latest.observed)} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : "<p>No content capture recorded.</p>"}
+      ${access ? `<p class="cb-block">Open access failure · ${esc(access.kind)} · attempt ${esc(access.attemptId)} · retry owner ${esc(access.owner)} · due ${esc(showDay(access.due))} UTC</p>` : ""}
+      ${latest ? `<p>Last content capture · ${esc(latest.stance)}${latest.renewedFrom ? ` · Renewed evidence #${esc(latest.renewedFrom)}` : ""}${contentCondition === "stale" ? " · stale on this review date" : ""}</p><p class="cb-snapshot">${esc(latest.excerpt)}</p><p class="cb-meta">Observed ${esc(showDay(latest.observed))} · ${esc(latest.locator)} · recorded by ${esc(latest.actor)}</p>` : "<p>No content capture recorded.</p>"}
       ${
         revisions.length
           ? section(
@@ -534,7 +553,7 @@ function casePanel(current) {
   displayedCase = null;
   displayedTimeline = null;
   if (!current)
-    return '<section class="cb-card"><h2>Case record</h2><p>Select a case or open a new one above.</p></section>';
+    return '<section class="cb-card"><h2>Case record</h2><p>Start an issuer review above, or open a new case below.</p></section>';
   const history = book.events.filter((e) => e.command.caseId === current.id);
   const historical = through !== null;
   const item = historical
@@ -545,6 +564,13 @@ function casePanel(current) {
   const assessment = assess(
     item,
     historical ? eventTime(book.events[through - 1]).slice(0, 10) : dateNow(),
+  );
+  const kitItem = kitCase(item);
+  const retirement = retirementPanel(
+    item,
+    assessment.status,
+    historical,
+    dateNow(),
   );
   const historySelect = `<label>View at event<select data-history>${option("", "Current record", !historical)}
     ${[...history]
@@ -564,33 +590,35 @@ function casePanel(current) {
   );
   const issueRows = item.issues.map(
     (i) =>
-      `<strong>${esc(i.severity)} · ${esc(i.reason)}</strong><p>${esc(i.owner)} · due ${esc(i.due)} · ${i.resolution ? "resolved" : "open"} · raised by ${esc(i.actor)}</p>
+      `<strong>${esc(i.severity)} · ${esc(i.reason)}</strong><p>${esc(i.owner)} · due ${esc(showDay(i.due))} · ${i.resolution ? "resolved" : "open"} · raised by ${esc(i.actor)}</p>
       <p class="cb-meta">${esc(i.issueId)} · opened on ${sourceReference(sourcesById.get(i.sourceId))}</p>
       ${i.currentSourceId && i.currentSourceId !== i.sourceId ? `<p>Follow-up source · ${sourceReference(sourcesById.get(i.currentSourceId))}</p>` : ""}
       ${i.resolution ? `<p>${esc(i.resolution.actor)} · ${esc(i.resolution.reason)} · evidence #${esc(i.resolution.evidenceSeq)}</p>` : ""}`,
   );
   const assignments = item.assignments.map(
     (assignment) =>
-      `<strong>${esc(assignment.owner)} · due ${esc(assignment.due)}</strong><p>${esc(assignment.reason)}</p><p class="cb-meta">${esc(assignment.actor)} · ${esc(assignment.at)}</p>`,
+      `<strong>${esc(assignment.owner)} · due ${esc(showDay(assignment.due))}</strong><p>${esc(assignment.reason)}</p><p class="cb-meta">${esc(assignment.actor)} · ${esc(showTime(assignment.at))}</p>`,
   );
   const decisions = item.decisions.map(
     (d) =>
-      `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(d.at)} · event ${esc(d.seq)}</p>
+      `<strong>${esc(d.disposition)}</strong><p>${esc(d.reason)}</p><p class="cb-meta">${esc(d.actor)} · ${esc(showTime(d.at))} · event ${esc(d.seq)}</p>
     <p class="cb-meta">Evidence basis · ${d.basis.map((row) => esc(row.sourceId) + " #" + esc(row.seq ?? "missing")).join(", ")}</p>
     <button type="button" class="button" data-action="decision-export" data-decision-ref="${esc(d.seq)}">Download decision packet #${esc(d.seq)}</button>
     <details data-basis="${esc(d.seq)}"><summary>Evidence used for decision #${esc(d.seq)}</summary><div></div></details>`,
   );
   return `<section class="cb-card" aria-label="Case record"><h2 tabindex="-1" data-case-heading>${esc(item.title)}</h2>
-    <p>${esc(item.question)}</p><p class="cb-meta">${item.archived ? "Last active owner" : "Owner"} ${esc(item.owner)} · ${item.archived ? "prior review due" : "due"} ${esc(item.due)} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
+    <p class="cb-question">${esc(item.question)}</p><p class="cb-meta">${item.archived ? "Last active owner" : "Owner"} ${esc(item.owner)} · ${item.archived ? "prior review due" : "due"} ${esc(showDay(item.due))} · evidence valid for ${esc(item.maxAge)} days · minimum ${esc(item.minPublishers ?? 2)} distinct publishers and hosts</p>
     <div class="cb-controls">${historySelect}${historical ? "" : '<button class="button" data-action="brief">Download handover</button> <button class="button" data-action="case-export">Download case package</button>'}</div>
-    ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(eventTime(book.events[through - 1]))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(book.events[through - 1].at) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
-    ${retirementPanel(item, assessment.status, historical, dateNow())}${dutyHistory(item)}${recipientHistory(item)}
-    <div data-summary>${decisionSummary(item, assessment)}</div>${sourceAccess(item, readOnly)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
+    ${historical ? `<p class="cb-block">Read-only record at event ${esc(through)}, recorded ${esc(showTime(eventTime(book.events[through - 1])))} by ${esc(book.events[through - 1].command.actor)}.${book.events[through - 1].recordedAt ? " Received in this journal " + esc(showTime(book.events[through - 1].at)) + "." : ""} Return to Current record to continue reviewing.</p>` : ""}
+    ${item.archived ? retirement : ""}
+    ${kitItem && !readOnly ? laneGuide(kitItem, assessment.status === "current") : ""}
+    <div data-summary>${decisionSummary(item, assessment)}</div>
+    ${readOnly ? "" : `<section class="cb-actions" aria-label="Record your work"><h3>Record your work</h3>${capturesAndIssues(item) + decisionForm() + replacementForm(item) + assignmentForm(item)}${item.archived ? "" : retirement}</section>`}
+    ${readOnly && !item.archived ? retirement : ""}${dutyHistory(item)}${recipientHistory(item)}${sourceAccess(item, readOnly)}<h3>Escalations</h3>${list(issueRows, "No escalations recorded.")}
     <h3>Decision history</h3>${list(decisions, "No decision recorded.")}
     ${replacementHistory(item)}
     ${disputeLedger(item)}
-    ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}
-    ${readOnly ? "" : capturesAndIssues(item) + replacementForm(item) + decisionForm() + assignmentForm(item)}</section>`;
+    ${assignments.length ? section("Assignment history", list(assignments, "")) : ""}</section>`;
 }
 
 const packageOutcomes = {
@@ -611,7 +639,7 @@ function firstConflict(result, pack) {
     label,
     event,
     summary,
-  ) => `<p><strong>${label}</strong> · ${esc(summary.type)} · ${esc(summary.actor)} · ${esc(summary.at)}</p>
+  ) => `<p><strong>${label}</strong> · ${esc(summary.type)} · ${esc(summary.actor)} · ${esc(showTime(summary.at))}</p>
     <pre class="cb-snapshot">${esc(JSON.stringify(event.command, null, 2))}</pre>`;
   return (
     entry("Local", local, result.localNext) +
@@ -670,7 +698,7 @@ function backup() {
       <button class="button" id="cb-reload" data-action="reload">Load latest saved casebook</button></div>
     ${
       preview?.kind === "backup"
-        ? `<div class="cb-block"><strong>Restore preview</strong><p>${esc(preview.plan.message)}</p><p>${count(preview.book.events.length, "event")} · ${count(cases.length, "case")}. Current journal has ${count(book.events.length, "event")}.</p><p class="cb-meta">Last backup event · ${esc(preview.book.events.at(-1)?.at ?? "Empty journal")}</p>
+        ? `<div class="cb-block"><strong>Restore preview</strong><p>${esc(preview.plan.message)}</p><p>${count(preview.book.events.length, "event")} · ${count(cases.length, "case")}. Current journal has ${count(book.events.length, "event")}.</p><p class="cb-meta">Last backup event · ${esc(showTime(preview.book.events.at(-1)?.at ?? "Empty journal"))}</p>
       ${list(
         cases.map(
           (item) => esc(item.title) + " · " + esc(item.owner),
@@ -682,6 +710,22 @@ function backup() {
     }</section>`;
 }
 
+function openCase(id) {
+  caseId = id;
+  through = null;
+  alert.textContent = "";
+  status.textContent = "";
+  render(true);
+}
+
+const sections = [
+  ["issuer-reviews", "Issuer reviews"],
+  ["cases", "Cases"],
+  ["due-work", "Due work"],
+  ["files", "Files and backup"],
+  ["issuer-review", "Worked example"],
+];
+
 function render(focus = false) {
   renderedDay = dateNow();
   const cases = replay(book);
@@ -692,8 +736,8 @@ function render(focus = false) {
     through = null;
   }
   const example = through === null && issuerExample(book, caseId);
-  app.innerHTML =
-    (through === null
+  const training =
+    through === null
       ? issuerPanel(
           example,
           current,
@@ -701,22 +745,31 @@ function render(focus = false) {
           renderedDay,
           decisionFields("Save issuer decision"),
         )
-      : "") +
-    intake() +
-    `<div class="cb-grid">${portfolio(cases)}<div>${casePanel(current)}</div></div>` +
-    decisionInspector(preview) +
-    caseImport() +
-    backup();
-  app.firstElementChild.after(
-    renewals.element,
-    notices.element,
-    handoff.element,
-  );
+      : "";
+  const links = sections
+    .filter(([id]) => training || id !== "issuer-review")
+    .map(([id, label]) => `<a href="#${id}">${label}</a>`)
+    .join("");
+  app.innerHTML =
+    `<nav class="cb-sections" aria-label="Casebook sections">${links}</nav>` +
+    `<div class="cb-grid" id="cases">${portfolio(cases)}<div>${casePanel(current)}${intake()}</div></div>` +
+    '<div class="cb-group" id="due-work"></div>' +
+    `<div class="cb-group" id="files">${decisionInspector(preview)}${caseImport()}${backup()}</div>` +
+    training;
+  app.querySelector(".cb-sections").after(kit.element);
+  app
+    .querySelector("#due-work")
+    .append(renewals.element, notices.element, handoff.element);
+  kit.refresh(book, renderedDay, through !== null, caseId);
   handoff.refresh(book, through !== null, cases);
   renewals.refresh(renderedDay, through !== null);
   notices.refresh(renderedDay, through !== null);
-  if (focus) app.querySelector("[data-case-heading]")?.focus();
+  if (focus) goTo(app.querySelector("[data-case-heading]"));
 }
+
+// The worked example sits at the end of the page. Its steps change the case
+// record above it, so bring the panel back into view after each one.
+const showExample = () => goTo(app.querySelector("#issuer-review h2"));
 
 // A sleeping tab can cross a UTC deadline while an operator has a form open.
 // Update the calculated sections without replacing their in-progress fields.
@@ -734,6 +787,7 @@ function refreshDay() {
   }
   const sidebar = app.querySelector("aside");
   if (sidebar) sidebar.outerHTML = portfolio(cases);
+  kit.refresh(book, renderedDay, through !== null, caseId);
   if (through === null && current) {
     const assessment = assess(current, renderedDay);
     refreshRetirement(app, assessment.status, renderedDay);
@@ -783,6 +837,25 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// The page is inert while a step runs, and an inert heading cannot take
+// focus. Keep the destination until the step ends.
+let destination = null;
+function goTo(heading) {
+  destination = heading;
+  if (!busy) arrive();
+}
+function arrive() {
+  const heading = destination;
+  destination = null;
+  if (!heading?.isConnected) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  // The sticky message bar would cover the heading, so stop below it.
+  const bar = status.offsetHeight + alert.offsetHeight;
+  heading.style.scrollMarginTop = `${bar}px`;
+  heading.scrollIntoView({ block: "start" });
+}
+
 async function act(fn) {
   if (busy) return;
   busy = true;
@@ -796,6 +869,7 @@ async function act(fn) {
   } finally {
     app.inert = false;
     busy = false;
+    arrive();
   }
 }
 
@@ -1092,10 +1166,12 @@ app.addEventListener("submit", (event) => {
       notifySaved();
       preview = null;
       render();
+      showExample();
       status.textContent = "Selected issuer evidence recorded.";
       return;
     }
     const command = readCommand(formElement);
+    const inExample = Boolean(formElement.closest("#issuer-review"));
     try {
       book = await saveCommand(book, command);
     } catch (error) {
@@ -1119,6 +1195,7 @@ app.addEventListener("submit", (event) => {
     through = null;
     preview = null;
     render();
+    if (inExample) showExample();
     status.textContent = "Saved to this browser.";
   });
 });
@@ -1138,11 +1215,7 @@ app.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || busy) return;
   if (button.dataset.case) {
-    caseId = button.dataset.case;
-    through = null;
-    alert.textContent = "";
-    status.textContent = "";
-    render(true);
+    openCase(button.dataset.case);
     return;
   }
   if (!button.dataset.action) return;
@@ -1180,6 +1253,7 @@ app.addEventListener("click", (event) => {
       preview = null;
       notifySaved();
       render();
+      showExample();
       status.textContent = "Opened " + example.label.toLowerCase() + ".";
       return;
     }
@@ -1409,6 +1483,9 @@ try {
       "The public baseline could not load. Saved cases and manual source references are available.";
   }
   render();
+  // The sections exist only now, so repeat the jump the browser could not make.
+  if (location.hash.length > 1)
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
 } catch (error) {
   app.textContent = "";
   alert.textContent =

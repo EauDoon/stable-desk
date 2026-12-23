@@ -166,7 +166,7 @@ test("only the chosen case travels and a recipient reconstructs the original dec
     await receiver.getByLabel("View at event").selectOption(decision);
     await expect(receiver.locator("[data-assessment]")).toHaveText("current");
     await expect(receiver.getByLabel("Case record")).toContainText(
-      "recorded " + oldTime + " by Decision reviewer",
+      "recorded 23 Nov 2026, 10:30 UTC by Decision reviewer",
     );
     await expect(receiver.getByLabel("Case record")).toContainText(
       "Received in this journal",

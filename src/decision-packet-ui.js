@@ -1,4 +1,5 @@
 import { accessAtSignoff } from "./source-access-ui.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 const relations = {
@@ -15,10 +16,10 @@ export function recipientComparison(comparison, decisionDigest) {
   const precedence = latest
     ? latest.digest === decisionDigest
       ? "The packet decision is the latest local decision."
-      : `A later local decision #${latest.ref} supersedes this sign-off (${latest.disposition}, ${latest.at} UTC).`
+      : `A later local decision #${latest.ref} supersedes this sign-off (${latest.disposition}, ${showTime(latest.at)}).`
     : "";
   return `<p><strong>${esc(relations[comparison.relation])}</strong></p>
-    <p class="cb-meta">Compared on ${esc(comparison.on)} UTC · local events ${esc(comparison.localCount)} · packet events ${esc(comparison.packetCount)} · shared events ${esc(comparison.common)}</p>
+    <p class="cb-meta">Compared on ${esc(showDay(comparison.on))} UTC · local events ${esc(comparison.localCount)} · packet events ${esc(comparison.packetCount)} · shared events ${esc(comparison.common)}</p>
     ${precedence ? `<p>${esc(precedence)}</p>` : ""}
     ${comparison.status ? `<p>Local assessment on that date · <strong>${esc(comparison.status)}</strong></p>` : ""}`;
 }
@@ -32,7 +33,7 @@ function passage(row) {
       capture
         ? `<p class="cb-snapshot">${esc(capture.excerpt)}</p>
       <p>Locator · ${esc(capture.locator)}</p><p>Stance · ${esc(capture.stance)}</p>
-      <p class="cb-meta">Observed ${esc(capture.observed)} · recorded ${esc(capture.at)} by ${esc(capture.actor)}</p>
+      <p class="cb-meta">Observed ${esc(showDay(capture.observed))} · recorded ${esc(showTime(capture.at))} by ${esc(capture.actor)}</p>
       <p class="cb-meta">Cited case event #${esc(capture.ref)} · ${esc(capture.digest)}</p>`
         : "<p>No capture was recorded for this source at sign-off.</p>"
     }</li>`;
@@ -46,7 +47,7 @@ export function decisionInspector(preview) {
     details = `<section aria-label="Decision at sign-off"><h3 data-decision-heading tabindex="-1">Decision at sign-off</h3>
       <p><strong>${esc(report.title)}</strong> · ${esc(report.caseId)}</p><p>${esc(report.question)}</p>
       <p>Disposition · <strong>${esc(d.disposition)}</strong> · assessment at sign-off · <strong>${esc(d.status)}</strong></p>
-      <p>Recorded by ${esc(d.actor)} · sign-off time (UTC) <time datetime="${esc(d.at)}">${esc(d.at)}</time></p>
+      <p>Recorded by ${esc(d.actor)} · sign-off time <time datetime="${esc(d.at)}">${esc(showTime(d.at))}</time></p>
       <p class="cb-snapshot">${esc(d.reason)}</p>
       <p class="cb-meta">Cutoff case event #${esc(d.ref)} · decision SHA-256 · ${esc(d.digest)}</p>
       <h4>Blockers at sign-off</h4>${d.blockers.length ? `<ul>${d.blockers.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : "<p>None recorded.</p>"}

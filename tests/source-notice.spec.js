@@ -312,7 +312,7 @@ test("URL edits invalidate selection while case navigation preserves the draft a
   await notice(page)
     .getByRole("button", { name: "Preview notice impact" })
     .click();
-  await expect(impact(page)).toContainText("2026-11-28 UTC");
+  await expect(impact(page)).toContainText("28 Nov 2026 UTC");
   await expect(confirm(page)).toBeDisabled();
   await urlInput.fill("http://fixture.example/insecure");
   await notice(page)
