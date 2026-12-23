@@ -11,7 +11,7 @@ function noticeIdentity(notice) {
     reference.length > 100 ||
     /[\p{Cc}\u2028\u2029]/u.test(reference)
   )
-    throw Error("Enter a single-line notice reference of 1–100 characters.");
+    throw Error("Enter a single-line notice reference of 1 to 100 characters.");
   return { document, reference };
 }
 
@@ -128,7 +128,7 @@ export function fileNotice(
     details.reason !== details.reason.trim() ||
     details.reason.length > 800
   )
-    throw Error("Explain the required follow-up in 1–800 characters.");
+    throw Error("Explain the required follow-up in 1 to 800 characters.");
   const impact = previewNotice(book, notice, at.slice(0, 10));
   const active = new Map(
     impact.matches

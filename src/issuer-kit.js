@@ -400,7 +400,7 @@ export function issuerSummary(book, reviewId, on = today()) {
     lines.push(
       `- Question: ${mdInline(item.question)}`,
       `- Case: ${mdInline(item.id)}, owner ${mdInline(item.owner)}, review due ${showDay(item.due)}`,
-      `- Requirement: ${plural(item.minPublishers, "separate publisher")}, evidence no older than ${plural(item.maxAge, "day")}`,
+      `- Requirement: ${item.minPublishers === 1 ? "1 publisher" : `${item.minPublishers} separate publishers`}, evidence no older than ${plural(item.maxAge, "day")}`,
     );
     if (c.validUntil)
       lines.push(`- Evidence in date until ${showDay(c.validUntil)}`);

@@ -441,18 +441,18 @@ function apply(cases, event, history, budget, depth, scopes) {
     requireThat(day(c.due) >= when, "Case deadline precedes registration.");
     requireThat(
       Number.isInteger(c.maxAge) && c.maxAge >= 1 && c.maxAge <= 365,
-      "Evidence age must be 1–365 days.",
+      "Evidence age must be 1 to 365 days.",
     );
     requireThat(
       Array.isArray(c.sources) &&
         c.sources.length > 0 &&
         c.sources.length <= 20,
-      "Choose 1–20 sources.",
+      "Choose 1 to 20 sources.",
     );
     const minimum = Object.hasOwn(c, "minPublishers") ? c.minPublishers : 2;
     requireThat(
       Number.isInteger(minimum) && minimum >= 1 && minimum <= 20,
-      "Minimum publishers must be 1–20.",
+      "Minimum publishers must be 1 to 20.",
     );
     validateScope(c.sources, minimum);
     cases.set(c.caseId, {

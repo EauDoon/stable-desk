@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -272,4 +272,17 @@ test("review:status reports each review and exits 0 only when the checked questi
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("the example casebook in the repository opens and shows the board in the README", async () => {
+  const book = validateBook(
+    await readFile(new URL("../data/example-casebook.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(
+    issuerBoard(book, "2026-12-23").map((row) => [row.name, ...row.cells.map((c) => c.state)]),
+    [
+      ["Harbour Example USD", "current", "current", "ready", "contradicted", "missing", "missing"],
+      ["Tern Example SGD", "current", "held", "none", "none", "missing", "none"],
+    ],
+  );
 });
