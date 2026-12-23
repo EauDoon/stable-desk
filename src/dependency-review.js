@@ -10,7 +10,7 @@ export function dependencyReview(seed, workspace, options = {}) {
   const { profile = workspace.activeProfileId, today = new Date().toISOString().slice(0, 10),
     excludeSources = [], excludePublishers = [], days = 30 } = options;
   if (!validDate(today) || !Number.isInteger(days) || days < 0 || days > 366)
-    throw new Error("Use a valid UTC date and a window of 0–366 days.");
+    throw new Error("Use a valid UTC date and a window of 0 to 366 days.");
   const projection = projectWorkspace(seed, workspace);
   if (!own(projection.profiles, profile)) throw new Error("Unknown profile.");
   const state = projection.profiles[profile], sources = values(state.sources), claims = values(state.evidence);

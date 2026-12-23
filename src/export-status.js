@@ -1,3 +1,5 @@
+import { showTime } from "./dates.js";
+
 // Whether the current local work has been downloaded since its last change.
 // Browser storage is not a backup, so both pages show how far the work has
 // moved since the last export from this browser. A marker records only what
@@ -102,16 +104,14 @@ export function exportStatus(marker, current) {
     since: current.heads.length - position,
   };
 }
-const when = (at) =>
-  `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function deskExportLabel(status) {
   if (!status.exported) return "Not exported from this browser yet.";
   return status.since
-    ? `${plural(status.since, "committed change")} since the export downloaded ${when(status.at)}.`
-    : `Exported from this browser ${when(status.at)}; no committed changes since.`;
+    ? `${plural(status.since, "committed change")} since the export downloaded ${showTime(new Date(status.at).toISOString())}.`
+    : `Exported from this browser ${showTime(new Date(status.at).toISOString())}; no committed changes since.`;
 }
 export function reviewExportLabel(status) {
   if (!status.exported) return "not exported from this browser";
-  return `last exported at version ${status.position} (${when(status.at)})${status.since ? `, ${plural(status.since, "operation")} since` : ""}`;
+  return `last exported at version ${status.position} (${showTime(new Date(status.at).toISOString())})${status.since ? `, ${plural(status.since, "operation")} since` : ""}`;
 }

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { showDay } from "../src/dates.js";
 import { test, expect, freezeClock, recordCspViolations } from "./fixtures.js";
 
 const folder = new URL("./compat/casebook-5.0.0.json", import.meta.url);
@@ -46,9 +47,12 @@ test("read the issuer quickstart from home, export and independently inspect the
   await home(page);
   await button(page, "Open current-evidence example").click();
   await expect(panel(page)).toContainText("Cedar Quay USD");
-  await expect(panel(page)).toContainText("2026-11-26 UTC");
-  await expect(panel(page)).toContainText("2026-11-25 UTC");
+  await expect(panel(page)).toContainText("26 Nov 2026 UTC");
+  await expect(panel(page)).toContainText("25 Nov 2026 UTC");
+  await expect(panel(page).getByRole("heading").first()).toBeFocused();
+  await expect(panel(page).getByRole("heading").first()).toBeInViewport();
   await button(panel(page), "Record selected evidence").click();
+  await expect(panel(page).getByRole("heading").first()).toBeInViewport();
   await expect(panel(page).locator("[data-issuer-conditions]")).toHaveText(
     /Issuer operating statement · supportsIndependent review memo · supports/,
   );
@@ -77,7 +81,7 @@ test("read the issuer quickstart from home, export and independently inspect the
       ["Independent review memo", "2026-11-25", "observed both sign-offs"],
     ]) {
       const row = report.getByRole("listitem").filter({ hasText: name });
-      await expect(row).toContainText("Observed " + date);
+      await expect(row).toContainText("Observed " + showDay(date));
       await expect(row).toContainText(passage);
     }
     await expect(
@@ -136,7 +140,7 @@ test("old backup, partial evidence, stale refusal, duplicate submission and fres
   await expect(
     page.getByRole("form", { name: "Issuer decision" }),
   ).toContainText(
-    "Independent review memo was observed on 2026-11-02 UTC. It is 31 days old, beyond the 30-day limit.",
+    "Independent review memo was observed on 02 Nov 2026 UTC. It is 31 days old, beyond the 30-day limit.",
   );
   await expect(page.getByRole("alert")).toContainText("choose Hold for review");
   expect(await download(page, "Download casebook backup")).toEqual(complete);

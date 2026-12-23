@@ -15,6 +15,7 @@ import {
   recordIssuerEvidence,
   saveIssuerDecision,
 } from "./issuer-example.js";
+import { openReview } from "./issuer-kit.js";
 import { fileNotice } from "./source-notice.js";
 import { reconcileCase, recordDispute } from "./case-package.js";
 
@@ -151,5 +152,12 @@ export function captureIssuerExample(expected, id, selection) {
   return access((current) => {
     compare(current, expected);
     return recordIssuerEvidence(current, id, selection);
+  });
+}
+
+export function startReview(expected, review) {
+  return access((current) => {
+    compare(current, expected);
+    return openReview(current, review);
   });
 }

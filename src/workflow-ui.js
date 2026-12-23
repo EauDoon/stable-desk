@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+import { showDay, showDaysIn, showTime } from "./dates.js";
 import { EVIDENCE_TYPES, DECISION_STATUSES } from "./model.js";
 import {
   uid,
@@ -67,7 +69,7 @@ export function sourceCheckForm(seed, state, id) {
   const linked = Object.values(state.evidence).filter((e) =>
     e.value.sourceIds.includes(id),
   );
-  return `<p class="detail-lead">Record what you actually checked. This form does not fetch or verify the source.</p><p><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></p><p class="small muted">Original publication ${esc(source.publishedAt ?? "not published")} · event ${esc(source.eventDate ?? "not published")}. These dates stay unchanged.</p><form id="source-check-form" data-record="${id}" data-expected="${esc(state.sources[id].revision)}"><div class="two-col"><label>Check outcome<select name="outcome">${options(
+  return `<p class="detail-lead">Record what you actually checked. This form does not fetch or verify the source.</p><p><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></p><p class="small muted">Original publication ${esc(showDay(source.publishedAt ?? "not published"))} · event ${esc(showDay(source.eventDate ?? "not published"))}. These dates stay unchanged.</p><form id="source-check-form" data-record="${id}" data-expected="${esc(state.sources[id].revision)}"><div class="two-col"><label>Check outcome<select name="outcome">${options(
     [
       ["unchanged", "Checked unchanged"],
       ["unreachable", "Unable to review / unreachable"],
@@ -80,7 +82,7 @@ export function sourceCheckForm(seed, state, id) {
       `${e.value.id} · ${e.value.statement.slice(0, 90)}`,
     ]),
     linked[0]?.value.id,
-  )}</select></label><p class="small muted">${esc(fresh.label)} · next check ${esc(fresh.dueAt)}. Unchanged and failed checks do not revise claims or clear assumption warnings.</p>${reviewerFields()}${draftNote}<button class="button primary" type="submit">Record manual check</button></form>`;
+  )}</select></label><p class="small muted">${esc(fresh.label)} · next check ${esc(showDay(fresh.dueAt))}. Unchanged and failed checks do not revise claims or clear assumption warnings.</p>${reviewerFields()}${draftNote}<button class="button primary" type="submit">Record manual check</button></form>`;
 }
 export function evidenceForm(seed, state, id = null, sourceId = null) {
   const isNew = !id;
@@ -148,7 +150,7 @@ export function assumptionCards(state, priorityId) {
     .filter((a) => a.value.priorityId === priorityId)
     .map((a) => {
       const s = assumptionStatus(state, a.value.id);
-      return `<article class="assumption-card"><div class="evidence-top"><span class="mono">${a.value.id}</span><span class="pill ${s.tone}">${esc(s.label)}</span></div><p>${esc(a.value.statement)}</p><p class="small muted">${esc(s.reason)}</p><div class="dependency-links">${a.value.evidenceIds.map((id) => `<button class="source-ref" data-edit-evidence="${id}" aria-label="Revise evidence ${id}">${id} · ${esc(state.evidence[id].value.status)}</button>`).join("")}</div><p class="small muted">${a.review ? `Review note: ${esc(a.review.note)}` : "No local review."}</p><button class="text-button" data-edit-assumption="${a.value.id}">Edit assumption & dependencies →</button></article>`;
+      return `<article class="assumption-card"><div class="evidence-top"><span class="mono">${a.value.id}</span><span class="pill ${s.tone}">${esc(s.label)}</span></div><p>${esc(a.value.statement)}</p><p class="small muted">${esc(showDaysIn(s.reason))}</p><div class="dependency-links">${a.value.evidenceIds.map((id) => `<button class="source-ref" data-edit-evidence="${id}" aria-label="Revise evidence ${id}">${id} · ${esc(state.evidence[id].value.status)}</button>`).join("")}</div><p class="small muted">${a.review ? `Review note: ${esc(a.review.note)}` : "No local review."}</p><button class="text-button" data-edit-assumption="${a.value.id}">Edit assumption & dependencies ${icon("arrow", 14)}</button></article>`;
     })
     .join("")}</div>`;
 }
@@ -161,7 +163,7 @@ export function decisionForm(seed, state, id) {
   return `<p class="detail-lead">${esc(base.proposal)}</p><p>Record reasoning against specific evidence revisions. Saving status does not approve a commercial action.</p><form id="decision-form" data-record="${id}" data-expected="${esc(state.decisions[id].revision)}"><div class="two-col"><label>Status<select name="status" aria-label="Status">${options(
     DECISION_STATUSES.map((s) => [s, s]),
     d.status,
-  )}</select></label><label>Owner<input name="owner" value="${esc(d.owner)}" maxlength="200" required /></label></div><label>Review by<input type="date" name="reviewBy" value="${esc(due.value)}" required /></label>${due.passed ? `<p class="small muted review-date-hint">The saved review date ${esc(d.reviewBy)} has passed; a new date is suggested.</p>` : ""}<label>Research notes<textarea name="notes" rows="4" maxlength="10000" placeholder="Explain the evidence scope, unresolved questions and reasoning…">${esc(d.notes)}</textarea></label><label>Reviewer<input name="actor" value="Researcher" maxlength="200" required /></label><fieldset class="review-box"><legend>Review exact assumptions</legend><p class="small">${esc(status.reason)}</p><label class="check-label"><input type="checkbox" name="reviewed" /> I reviewed these assumptions against the current evidence.</label>${Object.values(
+  )}</select></label><label>Owner<input name="owner" value="${esc(d.owner)}" maxlength="200" required /></label></div><label>Review by<input type="date" name="reviewBy" value="${esc(due.value)}" required /></label>${due.passed ? `<p class="small muted review-date-hint">The saved review date ${esc(showDay(d.reviewBy))} has passed; a new date is suggested.</p>` : ""}<label>Research notes<textarea name="notes" rows="4" maxlength="10000" placeholder="Explain the evidence scope, unresolved questions and reasoning…">${esc(d.notes)}</textarea></label><label>Reviewer<input name="actor" value="Researcher" maxlength="200" required /></label><fieldset class="review-box"><legend>Review exact assumptions</legend><p class="small">${esc(showDaysIn(status.reason))}</p><label class="check-label"><input type="checkbox" name="reviewed" /> I reviewed these assumptions against the current evidence.</label>${Object.values(
     state.assumptions,
   )
     .filter((a) => a.value.priorityId === p.id)
@@ -187,7 +189,7 @@ export function historyMarkup(ws, profileId, focusId = null) {
         .reverse()
         .map(
           (e) =>
-            `<article class="history-record"><div class="eyebrow">#${e.seq} · ${esc(new Date(e.at).toLocaleString("en-GB"))} · ${esc(e.actor)}</div><h4>${esc(e.type.replaceAll("_", " "))} · ${esc(e.recordId)}</h4><p>${esc(e.rationale)}</p><button class="text-button" data-event="${e.id}">Inspect before / after and revision basis →</button></article>`,
+            `<article class="history-record"><div class="eyebrow">#${e.seq} · ${esc(showTime(e.at))} · ${esc(e.actor)}</div><h4>${esc(e.type.replaceAll("_", " "))} · ${esc(e.recordId)}</h4><p>${esc(e.rationale)}</p><button class="text-button" data-event="${e.id}">Inspect before / after and revision basis ${icon("arrow", 14)}</button></article>`,
         )
         .join("")}</div>`
     : '<div class="quiet-state">No committed local revisions for this profile yet. Drafts are separate from this history.</div>';

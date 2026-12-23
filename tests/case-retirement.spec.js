@@ -145,7 +145,7 @@ test("conclusion freezes work, preserves the signed cutoff, and reactivation req
   );
   await reactivate(page);
   await expect(record(page)).toContainText(
-    "Owner Next review owner · due 2027-01-31",
+    "Owner Next review owner · due 31 Jan 2027",
   );
   await expect(record(page).locator("[data-assessment]")).toHaveText(
     "reopened",

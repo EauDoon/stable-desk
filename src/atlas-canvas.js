@@ -121,7 +121,7 @@ export function graphCanvas(canvas, select) {
     }
     // Keep the selected label first when a rotation puts several records in
     // the same part of the drawing. The index always retains every name.
-    ctx.font = "12px system-ui";
+    ctx.font = "12px 'Schibsted Grotesk', system-ui";
     ctx.textAlign = "center";
     const occupied = [];
     const labels = [
@@ -154,7 +154,7 @@ export function graphCanvas(canvas, select) {
             ? "Decision"
             : node.name;
       }
-      ctx.font = (node.id === selected ? "bold " : "") + "13px system-ui";
+      ctx.font = (node.id === selected ? "bold " : "") + "13px 'Schibsted Grotesk', system-ui";
       const width = ctx.measureText(label).width;
       const x = Math.min(w - width / 2 - 3, Math.max(width / 2 + 3, point.x));
       const left = x - width / 2,
@@ -254,6 +254,8 @@ export function graphCanvas(canvas, select) {
   canvas.addEventListener("pointercancel", () => {
     pointer = null;
   });
+  // Labels drawn before the web font arrives use the fallback face.
+  document.fonts?.ready.then(draw);
   return {
     rotate,
     reset,

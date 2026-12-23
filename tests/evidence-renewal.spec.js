@@ -93,9 +93,9 @@ test("the UTC window includes its boundary and a late reread stays pinned across
     "ANNEX",
   );
   await expect(row(page, "ANNEX")).toContainText(
-    "Upcoming in 1 day · first stale 2026-12-26 UTC",
+    "Upcoming in 1 day · first stale 26 Dec 2026 UTC",
   );
-  await expect(row(page, "ANNEX")).toContainText("Observed 2026-11-25");
+  await expect(row(page, "ANNEX")).toContainText("Observed 25 Nov 2026");
   await expect(row(page, "ANNEX")).toContainText("Case owner");
   const pin = await row(page, "ANNEX")
     .locator("[data-renewal-pin]")
