@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { MAX_DECISION_BYTES, parseDecisionPacket } from "../src/decision-packet.js";
+import { inspectDecision, MAX_DECISION_BYTES, parseDecisionPacket } from "../src/decision-packet.js";
 import { parseUnambiguousJSON } from "../src/dispute.js";
 import { readBoundedUtf8 } from "./read-bounded.mjs";
 
@@ -33,7 +33,7 @@ function checkedManifest(text) {
   });
 }
 
-export async function verifyDecisionBatch(manifestPath) {
+export async function verifyDecisionBatch(manifestPath, local) {
   let entries, folder;
   try {
     folder = await realpath(dirname(resolve(manifestPath)));
@@ -56,8 +56,11 @@ export async function verifyDecisionBatch(manifestPath) {
       continue;
     }
     try {
-      const observed = parseDecisionPacket(raw).decisionHash;
-      results.push({ id, status: observed === expected ? "matched" : "mismatch", expected, observed });
+      const decision = parseDecisionPacket(raw);
+      const observed = decision.decisionHash;
+      const row = { id, status: observed === expected ? "matched" : "mismatch", expected, observed };
+      if (local) row.relation = inspectDecision(decision, local).comparison.relation;
+      results.push(row);
     } catch {
       results.push({ id, status: "invalid", expected });
     }
