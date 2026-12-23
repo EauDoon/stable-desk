@@ -706,6 +706,9 @@ summary {
   min-height: 34px;
   padding: 4px 12px;
 }
+.desk-facts .mono {
+  white-space: nowrap;
+}
 .baseline-chip {
   color: var(--muted);
   font-size: 0.875rem;
@@ -1466,6 +1469,9 @@ pre {
   }
 }
 @media (max-width: 360px) {
+  .baseline-chip {
+    display: none;
+  }
   .subbar .nav-link {
     font-size: 0.8125rem;
   }

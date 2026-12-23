@@ -29,7 +29,7 @@ export const LANES = Object.freeze([
     key: "reserves",
     label: "Reserves",
     question: (name) =>
-      `Do current, dated reports show that reserves cover all ${name} in circulation, in assets that can be sold at short notice?`,
+      `Do current, dated reports show that reserves cover the full supply of ${name}, in assets that can be sold at short notice?`,
     maxAge: 35,
     minPublishers: 2,
     sources: ["Reserve composition report", "Independent accountant's report"],
