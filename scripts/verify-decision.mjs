@@ -11,7 +11,7 @@ import {
 } from "../src/decision-packet.js";
 const usage =
   `Usage: node scripts/verify-decision.mjs PACKET.json [--expect SHA256] [--against WORKSPACE.json]
-       node scripts/verify-decision.mjs --batch MANIFEST.json`;
+       node scripts/verify-decision.mjs --batch MANIFEST.json [--against WORKSPACE.json]`;
 function parseCli(args) {
   let parsed;
   try {
@@ -31,9 +31,9 @@ function parseCli(args) {
   if (parsed.values.help) return { help: true };
   if (parsed.values.batch !== undefined) {
     if (!parsed.values.batch.trim() || parsed.positionals.length ||
-        parsed.values.expect !== undefined || parsed.values.against !== undefined)
-      return { error: "Use --batch MANIFEST.json on its own." };
-    return { batch: parsed.values.batch };
+        parsed.values.expect !== undefined)
+      return { error: "Use --batch MANIFEST.json with an optional --against WORKSPACE.json." };
+    return { batch: parsed.values.batch, against: parsed.values.against };
   }
   if (parsed.positionals.length !== 1)
     return { error: "Give exactly one decision packet." };
@@ -49,7 +49,10 @@ ${usage}`);
 } else {
   try {
     if (cli.batch !== undefined) {
-      const receipt = await verifyDecisionBatch(cli.batch);
+      const local = cli.against === undefined
+        ? undefined
+        : validateBook(await readBoundedUtf8(cli.against, MAX_BYTES));
+      const receipt = await verifyDecisionBatch(cli.batch, local);
       console.log(JSON.stringify(receipt, null, 2));
       if (!receipt.passed) process.exitCode = 1;
     } else {
