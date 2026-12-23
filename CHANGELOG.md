@@ -33,6 +33,7 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ### Changed
 
+- Stable Desk is now available under the MIT License. Earlier versions reserved all rights.
 - All four pages share one header, one navigation and one visual system, with larger text. The casebook starts with the issuer board, and keeps the actions for a case above its history.
 - Dates read as `23 Dec 2026` on every page. Files, journals and date inputs keep ISO dates.
 - The pages serve their own fonts, Schibsted Grotesk and IBM Plex Mono.

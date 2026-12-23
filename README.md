@@ -45,7 +45,7 @@ To see a filled board, download [example-casebook.json](data/example-casebook.js
 
 ## Run locally
 
-For an authorized local checkout, use Node.js 22.13 or newer:
+Use Node.js 22.13 or newer:
 
 ```sh
 npm ci --ignore-scripts
@@ -75,4 +75,6 @@ The command prints JSON, or Markdown with `--format md`. It exits 0 when every q
 
 [Research workflow](docs/UPDATING.md) · [Source review](docs/V4_REVIEW.md) · [Architecture](docs/ARCHITECTURE.md) · [Verification](docs/VERIFICATION.md) · [Deployment record](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)
 
-**All rights reserved.** Public source is provided for reading and personal reference, not reuse. See the [license](LICENSE). For permission, contact [EauDoon](https://github.com/EauDoon).
+## License
+
+Stable Desk is available under the [MIT License](LICENSE). You can use, change and share it if you keep the copyright notice. The fonts and icons keep their own [licenses](src/fonts/LICENSES.md). Linked public sources belong to their publishers.
