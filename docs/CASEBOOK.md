@@ -178,7 +178,7 @@ Put up to 20 packets in a review folder and save a manifest alongside them. Use 
 }
 ```
 
-Run `npm run decision:verify -- --batch manifest.json`. Save stdout as JSON if you need a receipt. It lists rows in manifest order: `matched`, `mismatch`, `invalid` or `unreadable`. It contains IDs and digests, not file paths or case passages. A mixed batch prints the full receipt and exits 1; it exits 0 only if every row matches. A malformed manifest exits 1 without a receipt. This checks the supplied decisions at sign-off, not whether they are still current or whether the expected digests came from a trusted person. Use the single-packet command to compare against a saved workspace.
+Run `npm run decision:verify -- --batch manifest.json`. Add `--against workspace.json` to report the history relation for each readable, valid decision. The relation describes local history only. The batch pass condition still requires every supplied decision pin to match. Save stdout as JSON if you need a receipt. It lists rows in manifest order: `matched`, `mismatch`, `invalid` or `unreadable`. It contains IDs and digests, not file paths or case passages. A mixed batch prints the full receipt and exits 1; it exits 0 only if every row matches. A malformed manifest exits 1 without a receipt. This checks the supplied decisions at sign-off, not whether they are still current or whether the expected digests came from a trusted person. Use the single-packet command to compare against a saved workspace.
 
 ### Reproduce the cutoff
 
