@@ -13,6 +13,9 @@ const background = (page) =>
   page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
 async function audit(page, label) {
+  // axe measures the part of a control that shows. Scrolled content passes
+  // under the sticky header and message bar, so measure the page at rest.
+  await page.evaluate(() => scrollTo(0, 0));
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
