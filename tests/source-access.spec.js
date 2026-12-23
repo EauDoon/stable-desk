@@ -122,7 +122,7 @@ test("repeated failures retain past evidence; only a pinned retry recovers acces
   await expect(summary(page)).toContainText(
     "Reviewed corrected manual passage.",
   );
-  await expect(summary(page)).toContainText("Observed 2026-11-25");
+  await expect(summary(page)).toContainText("Observed 25 Nov 2026");
   await expect(summary(page)).toContainText("MANUAL: access-failed");
   await expect(page.getByRole("complementary")).toContainText("Retry analyst");
   const second = await fail(page, {
@@ -132,7 +132,7 @@ test("repeated failures retain past evidence; only a pinned retry recovers acces
   });
   expect(first).not.toBe(second);
   await expect(row(page, first)).toContainText("Superseded by " + second);
-  await expect(row(page, second)).toContainText("2026-11-27T12:00:00.000Z UTC");
+  await expect(row(page, second)).toContainText("27 Nov 2026, 12:00 UTC");
   await expect(row(page, second)).toContainText("Desk backup");
   await expect(
     await decision(page, "hold", "Hold until the named source can be checked."),

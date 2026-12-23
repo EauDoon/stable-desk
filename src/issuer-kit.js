@@ -29,7 +29,7 @@ export const LANES = Object.freeze([
     key: "reserves",
     label: "Reserves",
     question: (name) =>
-      `Do current, dated reports show that reserves cover every ${name} token outstanding, in assets that can be sold at short notice?`,
+      `Do current, dated reports show that reserves cover all ${name} in circulation, in assets that can be sold at short notice?`,
     maxAge: 35,
     minPublishers: 2,
     sources: ["Reserve composition report", "Independent accountant's report"],
@@ -131,7 +131,7 @@ export const LANES = Object.freeze([
     key: "liquidity",
     label: "Liquidity",
     question: (name) =>
-      `How much ${name} can be sold today near par, on which venues, and what happens if the largest venue closes?`,
+      `What amount of ${name} can be sold today near par, on which venues, and what happens if the largest venue closes?`,
     maxAge: 7,
     minPublishers: 2,
     sources: ["Order book or pool depth reading", "Second venue reading"],
@@ -151,7 +151,7 @@ export const LANES = Object.freeze([
     key: "custody",
     label: "Holder rights",
     question: (name) =>
-      `What claim does a ${name} holder have on the reserve if the issuer or its custodian fails?`,
+      `What claim does a holder of ${name} have on the reserve if the issuer or its custodian fails?`,
     maxAge: 90,
     minPublishers: 1,
     sources: ["Token terms or holder agreement"],

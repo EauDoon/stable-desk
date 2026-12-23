@@ -1,4 +1,5 @@
 import { archiveBlockers } from "./casebook.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 const reasonField = (label) =>
@@ -38,13 +39,13 @@ function cycle(a, current) {
   const r = a.reactivation;
   return `<li data-retirement-id="${esc(a.retirementId)}" ${current ? "data-current-retirement" : ""}>
  <strong>${a.kind === "concluded" ? "Concluded" : "Withdrawn"} · archive event #${esc(a.seq)}</strong>
- <p>Owner at archive · ${esc(a.owner)} · review due ${esc(a.due)} UTC</p>
+ <p>Owner at archive · ${esc(a.owner)} · review due ${esc(showDay(a.due))} UTC</p>
  ${a.decisionSeq ? `<p>Last decision at archive · event #${esc(a.decisionSeq)}</p>` : "<p>No decision recorded at archive.</p>"}
- <p class="cb-snapshot">${esc(a.reason)}</p><p class="cb-meta">Archived by ${esc(a.actor)} · ${esc(a.at)} UTC · ${esc(a.retirementId)}</p>
+ <p class="cb-snapshot">${esc(a.reason)}</p><p class="cb-meta">Archived by ${esc(a.actor)} · ${esc(showTime(a.at))} · ${esc(a.retirementId)}</p>
  ${
    r
      ? `<p><strong>Reactivated · event #${esc(r.seq)}</strong></p><p class="cb-snapshot">${esc(r.reason)}</p>
- <p>Owner · ${esc(r.owner)} · review due ${esc(r.due)} UTC</p><p class="cb-meta">Reactivated by ${esc(r.actor)} · ${esc(r.at)} UTC</p>`
+ <p>Owner · ${esc(r.owner)} · review due ${esc(showDay(r.due))} UTC</p><p class="cb-meta">Reactivated by ${esc(r.actor)} · ${esc(showTime(r.at))}</p>`
      : ""
  }
  </li>`;

@@ -1,12 +1,13 @@
 import { openAccess } from "./casebook.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 export function accessAtSignoff(access) {
   if (!access) return "";
   return `<section aria-label="Access at sign-off"><h5>Access at sign-off</h5>
     <p>${esc(access.kind)} · attempt ${esc(access.attemptId)}</p><p>${esc(access.reason)}</p>
-    <p class="cb-meta">Checked by ${esc(access.actor)} · ${esc(access.at)} UTC</p>
-    <p class="cb-meta">Retry owner · ${esc(access.owner)} · due ${esc(access.due)} UTC</p></section>`;
+    <p class="cb-meta">Checked by ${esc(access.actor)} · ${esc(showTime(access.at))}</p>
+    <p class="cb-meta">Retry owner · ${esc(access.owner)} · due ${esc(showDay(access.due))} UTC</p></section>`;
 }
 
 export function failureTarget(item, sourceId) {
@@ -39,14 +40,14 @@ export function accessHistory(item, historical, retryForm) {
     return `<li data-attempt-id="${esc(a.attemptId)}">
       <h4>${esc(source.title)} · ${esc(a.kind)}</h4><p>Attempt status · <strong>${esc(status)}</strong></p>
       <p>Original source · ${esc(source.id)} · ${esc(source.url)}</p>
-      <p class="cb-meta">Attempt ${esc(a.attemptId)} · journal event #${esc(a.seq)} · ${esc(a.at)} UTC · checked by ${esc(a.actor)}</p>
-      <p class="cb-snapshot">${esc(a.reason)}</p><p>Retry owner · ${esc(a.owner)} · due ${esc(a.due)} UTC</p>
-      ${!active.has(a.sourceId) ? `<p class="cb-meta">This source is retired.${a.retiredBy ? ` Replacement ${esc(a.retiredBy.sourceId)} · journal event #${esc(a.retiredBy.seq)} · ${esc(a.retiredBy.at)} UTC.` : ""}</p>` : ""}
+      <p class="cb-meta">Attempt ${esc(a.attemptId)} · journal event #${esc(a.seq)} · ${esc(showTime(a.at))} · checked by ${esc(a.actor)}</p>
+      <p class="cb-snapshot">${esc(a.reason)}</p><p>Retry owner · ${esc(a.owner)} · due ${esc(showDay(a.due))} UTC</p>
+      ${!active.has(a.sourceId) ? `<p class="cb-meta">This source is retired.${a.retiredBy ? ` Replacement ${esc(a.retiredBy.sourceId)} · journal event #${esc(a.retiredBy.seq)} · ${esc(showTime(a.retiredBy.at))}.` : ""}</p>` : ""}
       ${
         restored
           ? `<details><summary>Linked recovery evidence</summary><p class="cb-snapshot">${esc(restored.excerpt)}</p>
-        <p>Stance · ${esc(restored.stance)} · observed ${esc(restored.observed)} · ${esc(restored.locator)}</p>
-        <p class="cb-meta">Recovery event #${esc(restored.seq)} · ${esc(restored.at)} UTC · recorded by ${esc(restored.actor)}</p></details>`
+        <p>Stance · ${esc(restored.stance)} · observed ${esc(showDay(restored.observed))} · ${esc(restored.locator)}</p>
+        <p class="cb-meta">Recovery event #${esc(restored.seq)} · ${esc(showTime(restored.at))} · recorded by ${esc(restored.actor)}</p></details>`
           : ""
       }
       ${!historical && open.has(a.attemptId) ? retryForm(a, source) : ""}

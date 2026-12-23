@@ -1416,7 +1416,7 @@ test("decision reviews still save after the seeded review dates pass", async ({
   const date = page.getByLabel("Review by", { exact: true });
   await expect(date).toHaveValue("2027-02-11");
   await expect(dialog(page)).toContainText(
-    "The saved review date 2026-12-27 has passed; a new date is suggested.",
+    "The saved review date 27 Dec 2026 has passed; a new date is suggested.",
   );
   await page
     .getByLabel("Research notes", { exact: true })
@@ -1466,32 +1466,32 @@ test("the desk shows whether its committed work has been exported from this brow
   await page.locator(".page-heading [data-export]").click();
   await download;
   await expect(status).toHaveText(
-    "Exported from this browser 2026-11-27 12:00 UTC; no committed changes since.",
+    "Exported from this browser 27 Nov 2026, 12:00 UTC; no committed changes since.",
   );
   // A decision with its assumption reviews is one committed change.
   await saveDecision(page, "Assessment recorded after the export.");
   await expect(status).toHaveText(
-    "1 committed change since the export downloaded 2026-11-27 12:00 UTC.",
+    "1 committed change since the export downloaded 27 Nov 2026, 12:00 UTC.",
   );
   await page.reload();
   await expect(status).toHaveText(
-    "1 committed change since the export downloaded 2026-11-27 12:00 UTC.",
+    "1 committed change since the export downloaded 27 Nov 2026, 12:00 UTC.",
   );
   await page
     .getByRole("button", { name: "Workspace backup and import", exact: true })
     .click();
   const inDialog = page.locator("#utility-dialog [data-export-status]");
   await expect(inDialog).toHaveText(
-    "1 committed change since the export downloaded 2026-11-27 12:00 UTC.",
+    "1 committed change since the export downloaded 27 Nov 2026, 12:00 UTC.",
   );
   const again = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export full workspace" }).click();
   await again;
   await expect(inDialog).toHaveText(
-    "Exported from this browser 2026-11-27 12:00 UTC; no committed changes since.",
+    "Exported from this browser 27 Nov 2026, 12:00 UTC; no committed changes since.",
   );
   await expect(status).toHaveText(
-    "Exported from this browser 2026-11-27 12:00 UTC; no committed changes since.",
+    "Exported from this browser 27 Nov 2026, 12:00 UTC; no committed changes since.",
   );
   await page.keyboard.press("Escape");
   await expect(dialog(page)).not.toBeVisible();
@@ -1502,7 +1502,7 @@ test("the desk shows whether its committed work has been exported from this brow
       await status.evaluate(
         (node) =>
           node.scrollWidth <= node.clientWidth &&
-          node.closest(".export-box").getBoundingClientRect().right <=
+          node.getBoundingClientRect().right <=
             document.documentElement.clientWidth,
       ),
     ).toBe(true);

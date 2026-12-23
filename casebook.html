@@ -3,28 +3,52 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#193d32" />
+    <meta name="theme-color" content="#12372b" />
     <meta
       name="description"
       content="A browser-local casebook for source evidence, escalations, and review decisions."
     />
     <title>Review casebook · Stable Desk</title>
     <link rel="icon" href="./favicon.svg" />
+    <link
+      rel="preload"
+      href="./src/fonts/schibsted-grotesk-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script src="./src/theme.js"></script>
     <link rel="stylesheet" href="./src/styles.css" />
     <link rel="stylesheet" href="./src/casebook.css" />
   </head>
   <body>
     <a class="skip-link" href="#case-main">Skip to casebook</a>
-    <header class="cb-header">
-      <div>
-        <a class="brand" href="./">Stable Desk</a>
+    <header class="appbar">
+      <div class="appbar-inner">
+        <a class="brand" href="./"
+          ><svg
+            class="brand-mark"
+            width="26"
+            height="26"
+            viewBox="0 0 64 64"
+            aria-hidden="true"
+          >
+            <path d="M12 18h40M12 32h26M12 46h40" />
+            <circle cx="49" cy="32" r="5" /></svg
+          ><span>Stable Desk</span></a
+        >
         <nav aria-label="Workspace navigation">
-          <a href="./">Research desk</a
-          ><a href="./review.html">Source review</a>
+          <a href="./">Research desk</a>
+          <a href="./casebook.html" aria-current="page">Review casebook</a>
+          <a href="./review.html">Source review</a>
+          <a href="./atlas.html">Evidence atlas</a>
         </nav>
+        <button class="theme-toggle" type="button" data-theme-toggle hidden>
+          <svg class="icon theme-sun" width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z" /></svg><svg class="icon theme-moon" width="20" height="20" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z" /></svg>
+        </button>
       </div>
     </header>
-    <main id="case-main" class="cb-page">
+    <main id="case-main" class="page cb-page">
       <div class="cb-title">
         <h1>Review casebook</h1>
         <p>

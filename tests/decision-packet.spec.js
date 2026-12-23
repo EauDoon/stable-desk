@@ -163,7 +163,7 @@ test("decision packets stop at the chosen revision and retain the same independe
     ).toBeFocused();
     await expect(comparison(receiver)).toContainText("no saved copy");
     await expect(signed).toContainText(
-      "sign-off time (UTC) 2026-11-25T08:07:00.000Z",
+      "sign-off time 25 Nov 2026, 08:07 UTC",
     );
     await expect(signed).toContainText("Recorded by Ruling reviewer");
     await expect(signed).toContainText("assessment at sign-off · current");
@@ -311,7 +311,7 @@ test("the sign-off stays fixed as the local comparison ages or receives a later 
     .innerText();
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(cmp).toContainText("Compared on 2026-12-02 UTC");
+  await expect(cmp).toContainText("Compared on 02 Dec 2026 UTC");
   await expect(cmp).toContainText("Local assessment on that date · reopened");
   const editor = await context.newPage();
   await editor.goto("/casebook.html");

@@ -13,7 +13,7 @@ import {
   validateBook,
 } from "../src/casebook.js";
 import { exportCase, reconcileCase } from "../src/case-package.js";
-import { showDay, showTime } from "../src/dates.js";
+import { showDay, showDaysIn, showTime } from "../src/dates.js";
 import { exportDecision } from "../src/decision-packet.js";
 import {
   issuerBoard,
@@ -235,6 +235,9 @@ test("dates read as day, month, year", () => {
   assert.equal(showDay("2026-01-05"), "05 Jan 2026");
   assert.equal(showDay("2026-12-31T23:59:59.000Z"), "31 Dec 2026");
   assert.equal(showTime("2026-12-31T23:59:59.000Z"), "31 Dec 2026, 23:59 UTC");
+  assert.equal(showDay("2026-09"), "Sep 2026");
+  assert.equal(showDaysIn("Due 2026-10-30, seen 2026-09-01."), "Due 30 Oct 2026, seen 01 Sep 2026.");
+  assert.equal(showDaysIn("2026-11-27.generic.3"), "2026-11-27.generic.3");
   assert.equal(showDay(null), "");
   assert.equal(showDay("unknown"), "unknown");
 });

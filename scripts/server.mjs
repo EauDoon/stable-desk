@@ -92,7 +92,9 @@ const types = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".md": "text/plain",
+  ".woff2": "font/woff2",
 };
+const isText = (type) => !type.startsWith("font/");
 const server = createServer(async (req, res) => {
   try {
     const authority = req.headers.host?.toLowerCase();
@@ -133,9 +135,10 @@ const server = createServer(async (req, res) => {
     )
       throw new Error("Unsupported");
     const body = await readFile(file);
+    const type = types[extname(file)];
     res.writeHead(200, {
       ...securityHeaders,
-      "Content-Type": `${types[extname(file)]}; charset=utf-8`,
+      "Content-Type": isText(type) ? `${type}; charset=utf-8` : type,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     });
