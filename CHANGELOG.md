@@ -304,7 +304,7 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 - CI on `main` no longer drops a commit's run when merges land close
   together. All `main` pushes shared one concurrency group, and GitHub
   cancels a pending run when a newer one joins its group, even with
-  `cancel-in-progress` off: on 30-10-2026 the run for `f806f35`, which was
+  `cancel-in-progress` off: on 30-10-2026 the run for `ba68aa3`, which was
   deployed to production, was cancelled before any job started. Each `main`
   commit now gets its own group; pull requests still cancel superseded runs.
 
@@ -492,7 +492,7 @@ test suite to prove it.
 [4.3.0]: https://github.com/EauDoon/stable-desk/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/EauDoon/stable-desk/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/EauDoon/stable-desk/releases/tag/v4.1.0
-[4.0.0]: https://github.com/EauDoon/stable-desk/commit/780d4070c331555ffc2718bb54d2d0508bd02f3f
-[0.2.0]: https://github.com/EauDoon/stable-desk/commit/224846c6ce03faadd54d9b6b2c0a397befa928f8
-[0.1.1]: https://github.com/EauDoon/stable-desk/commit/434aac996748482fb4d825b4cb667d11c4e8e324
-[0.1.0]: https://github.com/EauDoon/stable-desk/commit/ecde585cc17b92a9120232cac7f87a9871851ee1
+[4.0.0]: https://github.com/EauDoon/stable-desk/commit/c72a2b4dd634be252a90b7bd69aa2243cd0d5747
+[0.2.0]: https://github.com/EauDoon/stable-desk/commit/eea209a16bca5373b7d98b8aab3023a7469a8a63
+[0.1.1]: https://github.com/EauDoon/stable-desk/commit/afca1ccf9634a3de70e7804cd6f282625fec918a
+[0.1.0]: https://github.com/EauDoon/stable-desk/commit/61c568d202195d23aaed69422840ac7a3affbe1c

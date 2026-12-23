@@ -77,7 +77,7 @@ Open the registered dispute to inspect or download either branch. A different na
 
 A closed dispute records each citation's branch digest, event number and event digest. The case still requires a new decision before it returns to current. Historical replay restores the status as of each event. The text handover cites the resolution passages. A case package or full backup retains the original archives through receipt, restart and onward transfer.
 
-**Raw evidence and acceptance plan.** The original 5.2.0 model at `055705735ead64162dfd072210faca713b5f3ba3` produced these synthetic [local](../tests/compat/5.2-fork-local.json) and [peer](../tests/compat/5.2-fork-peer.json) files. Both begin with the same three events and a signed decision. The local branch has five events in total. The peer has six, including a contradiction at event 5 after the first changed excerpt at event 4.
+**Raw evidence and acceptance plan.** The original 5.2.0 model at `345cb0db1544ac5b650f2ce4a75ad818e25ada58` produced these synthetic [local](../tests/compat/5.2-fork-local.json) and [peer](../tests/compat/5.2-fork-peer.json) files. Both begin with the same three events and a signed decision. The local branch has five events in total. The peer has six, including a contradiction at event 5 after the first changed excerpt at event 4.
 
 | Observation | Untouched 5.2.0 | 5.3.0 acceptance |
 | --- | --- | --- |
