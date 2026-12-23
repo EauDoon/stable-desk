@@ -1,6 +1,7 @@
 import { openDutyRows } from "./casebook.js";
 import { createDutyResponses } from "./duty-response-ui.js";
 import { saveDutyHandoff } from "./casebook-store.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 export function dutyHistory(item) {
@@ -8,8 +9,8 @@ export function dutyHistory(item) {
   const rows = [...item.dutyTransfers].reverse().map(
     (t) =>
       `<li><strong>${esc(t.kind)} ${esc(t.dutyId)} · ${esc(t.sourceId)}</strong>
-     <p>${esc(t.previousOwner)} → ${esc(t.owner)} · due ${esc(t.due)}</p><p>${esc(t.reason)}</p>
-     <p class="cb-meta">#${esc(t.seq)} · ${esc(t.at)} · ${esc(t.actor)}</p></li>`,
+     <p>${esc(t.previousOwner)} → ${esc(t.owner)} · due ${esc(showDay(t.due))}</p><p>${esc(t.reason)}</p>
+     <p class="cb-meta">#${esc(t.seq)} · ${esc(showTime(t.at))} · ${esc(t.actor)}</p></li>`,
   );
   return `<section aria-label="Duty handoff history"><h3>Duty handoff history</h3><ul class="cb-list">${rows.join("")}</ul></section>`;
 }
@@ -61,7 +62,7 @@ export function createDutyHandoff(run, saved) {
           r,
         ) => `<label class="cb-choice"><input type="checkbox" name="duty" value="${esc(r.fromRef)}">
       <span><strong>${esc(r.title)} (${esc(r.caseId)}) · ${esc(r.dutyId)}</strong><br>
-      ${esc(r.kind === "escalation" ? r.level + " escalation" : r.level + " access retry")} · ${esc(r.sourceId)} · due ${esc(r.due)}<br>
+      ${esc(r.kind === "escalation" ? r.level + " escalation" : r.level + " access retry")} · ${esc(r.sourceId)} · due ${esc(showDay(r.due))}<br>
       ${esc(r.source.url)}<br>${esc(r.reason)}</span></label>`,
       )
       .join("");

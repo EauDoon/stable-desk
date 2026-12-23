@@ -135,7 +135,7 @@ try {
     await page.screenshot({ path: `test-results/artifacts/v4-${name}-review.png`, fullPage: true });
     await page.goto("http://127.0.0.1:4176/");
     await page
-      .getByRole("link", { name: "Source review →" })
+      .getByRole("link", { name: "Source review", exact: true })
       .waitFor();
     await page.getByRole("link", { name: "Review casebook" }).click();
     await page.getByRole("button", { name: "Download casebook backup" }).waitFor();

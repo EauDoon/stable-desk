@@ -1,4 +1,5 @@
 import { examples } from "./issuer-example.js";
+import { showDay } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 export function issuerConditions(assessment, today, maxAge) {
@@ -29,7 +30,7 @@ export function issuerRefusal(assessment, today, maxAge) {
     } else if (condition === "stale") {
       const age = (Date.parse(today) - Date.parse(latest.observed)) / 86400000;
       const when =
-        source.title + " was observed on " + latest.observed + " UTC. ";
+        source.title + " was observed on " + showDay(latest.observed) + " UTC. ";
       messages.push(
         when +
           (age < 0
@@ -81,7 +82,7 @@ export function issuerPanel(example, item, assessment, today, decisionFields) {
         const available = active && !recorded;
         if (available) hasUnrecorded = true;
         return `<li><label class="cb-check"><input type="checkbox" name="source" value="${esc(doc.source.id)}" ${available ? "checked" : "disabled"}><strong>${esc(doc.source.title)}</strong></label>
-        <p class="cb-meta">${esc(doc.source.publisher)} · observed ${esc(doc.observed)} UTC · ${esc(doc.locator)}</p>
+        <p class="cb-meta">${esc(doc.source.publisher)} · observed ${esc(showDay(doc.observed))} UTC · ${esc(doc.locator)}</p>
         <p>${esc(doc.excerpt)}</p><p class="cb-meta">${esc(doc.source.url)} · ${!active ? "replaced" : recorded ? "observation on file" : "ready to record"}</p></li>`;
       })
       .join("");

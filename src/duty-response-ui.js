@@ -1,5 +1,6 @@
 import { openDutyRows, responseLabel } from "./casebook.js";
 import { saveCommand } from "./casebook-store.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 export function recipientHistory(item) {
@@ -7,12 +8,12 @@ export function recipientHistory(item) {
   const current = openDutyRows([item]).filter((r) => r.transferred);
   const states = current.map(
     (r) =>
-      `<li>${esc(r.dutyId)} · ${esc(r.sourceId)} · ${esc(r.owner)} · due ${esc(r.due)} · ${esc(responseLabel(r.response))}</li>`,
+      `<li>${esc(r.dutyId)} · ${esc(r.sourceId)} · ${esc(r.owner)} · due ${esc(showDay(r.due))} · ${esc(responseLabel(r.response))}</li>`,
   );
   const replies = item.dutyResponses.map(
     (r) =>
       `<li><strong>${esc(r.dutyId)} · ${esc(r.sourceId)} · ${esc(responseLabel(r))}</strong>
-    <p>${esc(r.reason)}</p><p class="cb-meta">#${esc(r.seq)} · ${esc(r.at)} · ${esc(r.actor)}</p></li>`,
+    <p>${esc(r.reason)}</p><p class="cb-meta">#${esc(r.seq)} · ${esc(showTime(r.at))} · ${esc(r.actor)}</p></li>`,
   );
   return `<section aria-label="Recipient response record"><h3>Recipient responses</h3>
     <p>Open transferred duties at this point in the record</p>${states.length ? `<ul>${states.join("")}</ul>` : "<p>None</p>"}
@@ -40,9 +41,9 @@ export function createDutyResponses(run, saved) {
     if (!r) return;
     const last = r.response;
     element.querySelector("[data-duty-response-current]").textContent =
-      `${r.title} · ${r.kind} · ${r.source.url} · due ${r.due}. ` +
+      `${r.title} · ${r.kind} · ${r.source.url} · due ${showDay(r.due)}. ` +
       (last
-        ? `${responseLabel(r.response)} by ${last.actor} at ${last.at}. ${last.reason}`
+        ? `${responseLabel(r.response)} by ${last.actor} at ${showTime(last.at)}. ${last.reason}`
         : "Awaiting the assigned recipient’s response.");
     const choices = [
       ["acknowledged", "Acknowledge duty"],

@@ -1,5 +1,6 @@
 import { hearingFollowUps, reconsiderationEvidence } from "./dispute.js";
 import { replay } from "./casebook.js";
+import { showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 function reference(event) {
@@ -88,7 +89,7 @@ export function disputeLedger(item) {
   const rows = item.disputes.map((d) => {
     const resolved = d.resolution;
     return `<li><strong>${resolved ? "Adjudicated" : d.reconsiderations.length ? "Reopened" : "Open"} · registered by ${esc(d.actor)}</strong>
-      <p>${esc(d.reason)}</p><p class="cb-meta">Recorded ${esc(d.at)} · journal event #${d.seq}</p>
+      <p>${esc(d.reason)}</p><p class="cb-meta">Recorded ${esc(showTime(d.at))} · journal event #${d.seq}</p>
       <details data-dispute="${esc(d.incomingTip)}"><summary>Inspect dispute recorded at #${d.seq}</summary><div></div></details></li>`;
   });
   return `<section aria-label="Evidence disputes"><h3>Evidence disputes</h3><ul class="cb-list">${rows.join("")}</ul></section>`;
@@ -111,7 +112,7 @@ function resolutionForm(d, followUps) {
 
 function rulingSummary(r, prior = false) {
   return `<h4>${prior ? "Earlier ruling" : "Recorded adjudication"}</h4>
-    <p>${r.outcome === "retain-local" ? "Retained local evidence" : "Reassessed after follow-up"} · ${esc(r.actor)} · ${esc(r.at)}</p>
+    <p>${r.outcome === "retain-local" ? "Retained local evidence" : "Reassessed after follow-up"} · ${esc(r.actor)} · ${esc(showTime(r.at))}</p>
     <p>${esc(r.reason)}</p><p class="cb-meta">Ruling case event #${r.caseRef} · ${esc(r.caseHash)}</p>
     <p class="cb-meta">Local citation #${r.localRef} · incoming citation #${r.incomingRef}${r.followUp ? " · follow-up case event #" + r.followUp : ""}</p>
     <details data-resolution-citations="${esc(r.caseHash)}"><summary>${prior ? "Inspect earlier ruling citations" : "Inspect adjudication citations"}</summary><div></div></details>`;
@@ -124,7 +125,7 @@ function reconsiderations(d) {
       .map(
         (challenge) => `<li>
       ${rulingSummary(challenge.prior, true)}
-      <p><strong>Reopened by ${esc(challenge.actor)}</strong> · ${esc(challenge.at)} · case event #${challenge.caseRef}</p>
+      <p><strong>Reopened by ${esc(challenge.actor)}</strong> · ${esc(showTime(challenge.at))} · case event #${challenge.caseRef}</p>
       <p>${esc(challenge.reason)}</p>
       <details data-challenge-evidence="${challenge.caseRef}"><summary>Inspect reopening evidence #${challenge.evidenceRef}</summary><div></div></details>
     </li>`,

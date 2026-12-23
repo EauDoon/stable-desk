@@ -351,7 +351,7 @@ test("a UTC date change refreshes the review while preserving a pending handoff"
   await handoff.getByLabel("Recorded by").fill("Handoff recorder");
   await handoff.getByRole("button", { name: "Save assignment" }).click();
   await expect(page.getByLabel("Case record")).toContainText(
-    "Owner Next reviewer · due 2027-01-10",
+    "Owner Next reviewer · due 10 Jan 2027",
   );
   await page.getByText("Assignment history", { exact: true }).click();
   await expect(page.getByLabel("Case record")).toContainText(

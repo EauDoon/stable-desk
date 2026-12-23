@@ -1,5 +1,6 @@
 import { previewNotice } from "./source-notice.js";
 import { saveNotice } from "./casebook-store.js";
+import { showDay, showTime } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 const eligible = (m) =>
@@ -12,7 +13,7 @@ const noticeStates = {
 };
 
 function citation(c) {
-  return `<p class="cb-snapshot">${esc(c.excerpt)}</p><p class="cb-meta">Journal event #${esc(c.seq)} · observed ${esc(c.observed)} · ${esc(c.stance)} · ${esc(c.locator)}</p><p class="cb-meta">Recorded by ${esc(c.actor)} · ${esc(c.at)} UTC</p>`;
+  return `<p class="cb-snapshot">${esc(c.excerpt)}</p><p class="cb-meta">Journal event #${esc(c.seq)} · observed ${esc(showDay(c.observed))} · ${esc(c.stance)} · ${esc(c.locator)}</p><p class="cb-meta">Recorded by ${esc(c.actor)} · ${esc(showTime(c.at))}</p>`;
 }
 function source(s) {
   return `<strong>${esc(s.title)}</strong> · ${esc(s.publisher)} · ${esc(s.id)}<br><span class="cb-meta">${esc(s.url)}</span>`;
@@ -27,8 +28,8 @@ function impactRow(m) {
     <p>${m.role === "active" ? "Active source" : "Retired source"} · ${source(m.source)}</p>
     ${m.successor ? `<p>Active successor · ${source(m.successor)}</p>` : ""}
     <p>Notice status · <strong>${esc(noticeStates[m.noticeState])}</strong></p>
-    ${issue ? `<p class="cb-meta">Escalation ${esc(issue.issueId)} · ${esc(issue.owner)} · ${esc(issue.severity)} · due ${esc(issue.due)} UTC</p>` : ""}
-    ${resolution ? `<p class="cb-meta">Resolved by ${esc(resolution.actor)} · ${esc(resolution.at)} · ${esc(resolution.reason)}</p>` : ""}
+    ${issue ? `<p class="cb-meta">Escalation ${esc(issue.issueId)} · ${esc(issue.owner)} · ${esc(issue.severity)} · due ${esc(showDay(issue.due))} UTC</p>` : ""}
+    ${resolution ? `<p class="cb-meta">Resolved by ${esc(resolution.actor)} · ${esc(showTime(resolution.at))} · ${esc(resolution.reason)}</p>` : ""}
     <details data-notice-evidence><summary>Source evidence and decisions</summary><div></div></details>
     ${eligible(m) ? `<label class="cb-check"><input type="checkbox" name="selected" value="${esc(m.caseId)}">Select ${esc(m.caseId)}</label>` : ""}
   </li>`;
@@ -38,7 +39,7 @@ function evidence(m) {
   return `<h5>Latest observation on this source</h5>${m.latestCapture ? citation(m.latestCapture) : "<p>No capture recorded for this source.</p>"}
     <h5>Latest decision citing this source</h5>${
       d
-        ? `<p>Journal event #${esc(d.seq)} · ${esc(d.disposition)} · ${esc(d.actor)} · ${esc(d.at)} UTC</p>
+        ? `<p>Journal event #${esc(d.seq)} · ${esc(d.disposition)} · ${esc(d.actor)} · ${esc(showTime(d.at))}</p>
     <p>${d.isLatest ? "Latest decision in this case." : "A later case decision cites different evidence."}</p><p>${esc(d.reason)}</p>
     <h5>Original passage cited at sign-off</h5>${d.basisCapture ? citation(d.basisCapture) : "<p>No original capture recorded.</p>"}`
         : "<p>No decision cites a capture from this source.</p>"
@@ -127,7 +128,7 @@ export function createNoticeTool({ current, today, run, saved }) {
         " " +
         (distinct === 1 ? "case" : "cases") +
         " on " +
-        on +
+        showDay(on) +
         " UTC."
       : "No saved case references this document.";
     matches.innerHTML = result.matches.map(impactRow).join("");

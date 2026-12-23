@@ -128,14 +128,14 @@ test("switching between desk and review backups keeps only the latest preview", 
 
 test("the desk links into review and review links back", async () => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Source review →" }).click();
+  await page.getByRole("link", { name: "Source review", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Choose a safe starting point" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Research desk" }).click();
   // Back on the desk: the four-view navigation and the review link are present.
   await expect(page.getByRole("navigation", { name: "Desk views" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Source review →" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Source review", exact: true })).toBeVisible();
 });
 
 test("first check is a baseline and the second stages a review candidate", async () => {
@@ -363,8 +363,9 @@ test('unreadable bytes survive initialization and require guarded raw recovery',
   await page.goto('/review.html');
   await page.evaluate(() => localStorage.setItem('stable-desk:review', '{broken saved bytes'));
   await page.reload();
-  await page.getByRole('button', { name: 'Start from public baseline' }).click();
   await expect(page.getByRole('alert')).toContainText('unreadable');
+  // Starting again could only fail here, so the page offers recovery alone.
+  await expect(page.getByRole('button', { name: 'Start from public baseline' })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('stable-desk:review'))).toBe('{broken saved bytes');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download raw review' }).click();
@@ -749,15 +750,15 @@ test("the review footer shows the version last exported from this browser", asyn
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export review backup" }).click();
   await download;
-  await expect(status).toHaveText("last exported at version 1 (2026-11-27 12:00 UTC)");
+  await expect(status).toHaveText("last exported at version 1 (27 Nov 2026, 12:00 UTC)");
   await page.getByRole("button", { name: "Check source now" }).click();
   await expect(page.locator(".footer")).toContainText("Version 2");
   await expect(status).toHaveText(
-    "last exported at version 1 (2026-11-27 12:00 UTC), 1 operation since",
+    "last exported at version 1 (27 Nov 2026, 12:00 UTC), 1 operation since",
   );
   await page.reload();
   await expect(status).toHaveText(
-    "last exported at version 1 (2026-11-27 12:00 UTC), 1 operation since",
+    "last exported at version 1 (27 Nov 2026, 12:00 UTC), 1 operation since",
   );
   // A new review period has not been exported yet.
   const before = page.waitForEvent("download");

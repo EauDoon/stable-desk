@@ -1,12 +1,13 @@
 import { renewalPlan } from "./casebook.js";
 import { saveCommand } from "./casebook-store.js";
+import { showDay } from "./dates.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
 function sourceRecord(row) {
   const c = row.capture;
   return `<p>${esc(row.source.publisher)} · ${esc(row.sourceId)} · ${esc(row.source.url)}</p>
     <p class="cb-snapshot">${esc(c.excerpt)}</p>
-    <p class="cb-meta">Observed ${esc(row.observed)} UTC · ${esc(c.locator)} · ${esc(c.stance)} · recorded by ${esc(c.actor)}</p>
+    <p class="cb-meta">Observed ${esc(showDay(row.observed))} UTC · ${esc(c.locator)} · ${esc(c.stance)} · recorded by ${esc(c.actor)}</p>
     <p class="cb-meta">Renewal reference (SHA-256) · <code data-renewal-pin>${esc(row.captureRef)}</code></p>`;
 }
 
@@ -23,7 +24,7 @@ function dueLabel(days) {
 function rowHTML(row) {
   return `<li data-renewal-case="${esc(row.caseId)}" data-renewal-source="${esc(row.sourceId)}">
     <h4>${esc(row.source.title)} · ${esc(row.title)}</h4>
-    <p>${esc(dueLabel(row.daysUntil))} · first stale ${esc(row.expiresOn)} UTC</p>
+    <p>${esc(dueLabel(row.daysUntil))} · first stale ${esc(showDay(row.expiresOn))} UTC</p>
     <p>Owner · ${esc(row.owner)} · case ${esc(row.caseId)}</p>
     ${sourceRecord(row)}
     <button class="button" type="button" data-open-renewal>Review renewal</button></li>`;
@@ -98,7 +99,7 @@ export function createRenewals({ current, today, run, saved, openFailure }) {
       " overdue or due within " +
       horizon +
       " UTC days of " +
-      day +
+      showDay(day) +
       ".";
     controls();
   }
