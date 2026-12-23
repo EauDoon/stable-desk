@@ -263,6 +263,10 @@ test("review:status reports each review and exits 0 only when the checked questi
     assert.equal(run(file, "--on", "2027-03-01", "--started").status, 0);
     // The 90-day window from 25 Feb 2027 ends on 26 May 2027.
     assert.equal(run(file, "--on", "2027-05-27", "--started").status, 1);
+    // An earlier day reports the casebook as it stood, before any sign-off.
+    const before = run(file, "--on", "2027-02-28", "--started");
+    assert.equal(before.status, 1);
+    assert.deepEqual(JSON.parse(before.stdout).reviews, []);
     const md = run(file, "--on", "2027-03-01", "--format", "md");
     assert.match(md.stdout, /^# Issuer review: Harbour Example Dollar/);
     assert.equal(run(blank).status, 1);
@@ -272,6 +276,33 @@ test("review:status reports each review and exits 0 only when the checked questi
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("two pages of one site need named publishers to count as two", () => {
+  const sources = (publishers) => [
+    { title: "Report", publisher: publishers[0], url: "https://docs.tern.example/report" },
+    { title: "Attestation", publisher: publishers[1], url: "https://tern.example/attestation" },
+  ];
+  const open = (publishers, extra = {}) =>
+    openReview(
+      emptyBook(),
+      review([], { lanes: [lane("reserves", { sources: sources(publishers), ...extra })] }),
+      at,
+    );
+  for (const blank of [["", ""], ["Tern", ""], ["", "Tern"]])
+    assert.throws(() => open(blank), /Reserves: these sources are on one site, tern\.example/);
+  assert.equal(open(["Tern", "Quayside"]).events.length, 1);
+  assert.equal(open(["", ""], { minPublishers: 1 }).events.length, 1);
+});
+
+test("a summary keeps the exact address of each source", () => {
+  const url = "https://docs.tern.example/a_b_c?x=[1]*2#part_3";
+  const book = openReview(
+    emptyBook(),
+    review([], { lanes: [lane("redemption", { sources: [{ title: "Terms", publisher: "", url }] })] }),
+    at,
+  );
+  assert.ok(issuerSummary(book, reviewId, "2027-03-01").includes(`<${url}>`));
 });
 
 test("the example casebook in the repository opens and shows the board in the README", async () => {

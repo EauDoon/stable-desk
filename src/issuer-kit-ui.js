@@ -94,7 +94,7 @@ function formHTML(row, chosen, day) {
     ? `<p class="cb-wide kit-target">Add questions to <strong>${esc(row.name)}</strong></p>`
     : `<label class="cb-wide">Issuer or token name<input name="name" maxlength="${MAX_NAME}" required autocomplete="off"></label>`;
   return `<form class="kit-form" aria-label="Issuer review">
-    <h3 tabindex="-1">${row ? "Add questions" : "Start an issuer review"}</h3>${nameField}
+    <h3 tabindex="-1">${row ? "Add questions" : "Start an issuer review"}</h3><p class="cb-block cb-wide" data-kit-note role="status" hidden></p>${nameField}
     <label>Case owner<input name="owner" maxlength="80" required></label>
     <label>Review again by (UTC)<input name="due" type="date" min="${day}" value="${later(day, REVIEW_DAYS)}" required></label>
     <label>Recorded by<input name="actor" maxlength="80" required></label>
@@ -148,6 +148,23 @@ export function createIssuerKit({ current, today, run, saved, open, download }) 
     start.hidden = true;
     holder.querySelector(row ? '[name="owner"]' : '[name="name"]').focus();
   }
+  // A second Start adds to an open form. It never discards what was typed.
+  function addLane(row, key) {
+    const form = holder.querySelector("form");
+    if (!form) return showForm(row, [key]);
+    const note = form.querySelector("[data-kit-note]");
+    if (target?.reviewId !== row.reviewId) {
+      note.textContent = `Save or close this form before you add a question to ${row.name}.`;
+      note.hidden = false;
+      form.querySelector("h3").focus();
+      return;
+    }
+    note.hidden = true;
+    const box = form.querySelector(`[name="lane"][value="${key}"]`);
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    box.focus();
+  }
   function closeForm() {
     holder.replaceChildren();
     target = null;
@@ -164,9 +181,9 @@ export function createIssuerKit({ current, today, run, saved, open, download }) 
       start.focus();
     } else if (kitCase) open(kitCase);
     else if (kitAdd)
-      showForm(
+      addLane(
         board.find((row) => row.reviewId === kitAdd),
-        [button.dataset.lane],
+        button.dataset.lane,
       );
     else if (kitSummary) {
       const row = board.find((entry) => entry.reviewId === kitSummary);

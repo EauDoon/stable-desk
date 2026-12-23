@@ -118,6 +118,11 @@ test("questions can be added later, and a half-filled form survives a case switc
   await expect(lane(page, "redemption").getByRole("checkbox")).toBeChecked();
   await people(page);
   await link(page, "redemption", 0, "https://harbour.example/terms");
+  // A second Start adds its question and keeps what was typed.
+  await cell(page, "Liquidity").click();
+  await expect(lane(page, "liquidity").getByRole("checkbox")).toBeChecked();
+  await expect(form(page).getByLabel("Case owner")).toHaveValue("Research lead");
+  await lane(page, "liquidity").getByRole("checkbox").uncheck();
   await cell(page, "Reserves").click();
   await expect(
     lane(page, "redemption").getByLabel("Link (HTTPS)").first(),
