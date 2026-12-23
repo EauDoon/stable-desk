@@ -31,10 +31,8 @@ function options(argv) {
   });
   if (values.help) return values;
   if (positionals.length !== 1) throw Error("Give one casebook file.");
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(values.on) ||
-    Number.isNaN(Date.parse(values.on))
-  )
+  const day = new Date(`${values.on}T00:00:00Z`);
+  if (Number.isNaN(day.getTime()) || !day.toISOString().startsWith(`${values.on}T`))
     throw Error("Give --on a real day as YYYY-MM-DD.");
   if (!["json", "md"].includes(values.format))
     throw Error("Use --format json or --format md.");
