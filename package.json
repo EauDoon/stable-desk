@@ -21,6 +21,7 @@
     "release:notes": "node scripts/release-notes.mjs",
     "decision:verify": "node scripts/verify-decision.mjs",
     "case:verify": "node scripts/verify-case.mjs",
+    "review:status": "node scripts/review-status.mjs",
     "report:changes": "node scripts/change-report.mjs"
   },
   "engines": {
