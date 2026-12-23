@@ -268,7 +268,7 @@ function evidenceMarkup(ids) {
     .filter((e) => ids.includes(e.id))
     .map(
       (e) =>
-        `<article class="evidence-record"><div class="evidence-top">${pill(EVIDENCE_TYPES[e.type], e.type)}<span class="mono muted">${esc(e.id)} · ${formatDate(e.asOf)} · ${esc(e.status)}</span></div><p>${esc(e.statement)}</p><button class="text-button" data-edit-evidence="${esc(e.id)}">Revise claim ${icon("arrow", 14)}</button><p class="muted small">${esc(e.scope)}</p><details><summary>${e.sourceRole === "context_only" ? "Context sources · not proof of demo fit" : "Supporting sources & checks"} ${refs(e.sourceIds.length ? [e.id] : [])}</summary><p class="small"><strong>Check coverage:</strong> ${esc(e.independentCheck)}</p>${e.sourceIds.map((id) => sourceMarkup(data.sources.find((s) => s.id === id))).join("")}</details></article>`,
+        `<article class="evidence-record"><div class="evidence-top">${pill(EVIDENCE_TYPES[e.type], e.type)}<span class="mono muted">${esc(e.id)} · ${formatDate(e.asOf)} · ${esc(e.status)}</span></div><p>${esc(e.statement)}</p><button class="text-button" data-edit-evidence="${esc(e.id)}">Revise claim ${icon("arrow", 14)}</button><p class="muted small">${esc(e.scope)}</p><details><summary>${e.sourceRole === "context_only" ? "Context sources · not proof of demo fit" : "Supporting sources & checks"}</summary>${e.sourceIds.length ? `<p class="record-refs">${refs([e.id])}</p>` : ""}<p class="small"><strong>Check coverage:</strong> ${esc(e.independentCheck)}</p>${e.sourceIds.map((id) => sourceMarkup(data.sources.find((s) => s.id === id))).join("")}</details></article>`,
     )
     .join("")}</div>`;
 }
@@ -1283,7 +1283,7 @@ document.addEventListener("submit", async (event) => {
       form.querySelector(".workflow-error").textContent = "";
       form
         .querySelector("#revision-preview")
-        .scrollIntoView({ block: "start", behavior: "smooth" });
+        .scrollIntoView({ block: "start" });
       return;
     }
     await commitForm(form, command);

@@ -649,7 +649,7 @@ export function weeklyBrief(review, now = new Date().toISOString()) {
   ];
   for (const check of checks)
     lines.push(
-      `- ${check.at}: ${check.outcome}${check.carriedFrom ? `, carried forward from review period version ${mdInline(check.carriedFrom.version)} (not a new fetch)` : ""} — [official source](${check.url}), ${check.hash ? `SHA-256 ${check.hash}` : `HTTP ${check.status ?? "unresolved"}`}.`,
+      `- ${check.at}: ${check.outcome}${check.carriedFrom ? `, carried forward from review period version ${mdInline(check.carriedFrom.version)} (not a new fetch)` : ""}. [Official source](${check.url}), ${check.hash ? `SHA-256 ${check.hash}` : `HTTP ${check.status ?? "unresolved"}`}.`,
     );
   for (const event of reviews) {
     const c = review.candidates.find((c) => c.id === event.candidateId);

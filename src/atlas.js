@@ -117,10 +117,6 @@ function render() {
         ? "Outgoing · " + edge.relation
         : "Incoming · " + edge.relation;
     button.append(role);
-    button.setAttribute(
-      "aria-label",
-      from.name + " → " + edge.relation + " → " + to.name,
-    );
     li.append(button);
     neighbors.push(li);
   }

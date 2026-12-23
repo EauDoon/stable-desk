@@ -12,6 +12,10 @@ import {
 import { uuid } from "./workspace.js";
 import { escapeHTML as esc } from "./workflow-ui.js";
 
+// The date a finished answer comes back for review. Someone can change it.
+const REVIEW_DAYS = 30;
+const later = (day, days) =>
+  new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10);
 const items = (rows) => `<ul>${rows.map((row) => `<li>${esc(row)}</li>`).join("")}</ul>`;
 
 /** What to look for, shown in the record of a case that the kit opened. */
@@ -92,7 +96,7 @@ function formHTML(row, chosen, day) {
   return `<form class="kit-form" aria-label="Issuer review">
     <h3 tabindex="-1">${row ? "Add questions" : "Start an issuer review"}</h3>${nameField}
     <label>Case owner<input name="owner" maxlength="80" required></label>
-    <label>First review due (UTC)<input name="due" type="date" min="${day}" value="${day}" required></label>
+    <label>Review again by (UTC)<input name="due" type="date" min="${day}" value="${later(day, REVIEW_DAYS)}" required></label>
     <label>Recorded by<input name="actor" maxlength="80" required></label>
     <div class="cb-wide"><h4>Questions</h4><p class="cb-help">Choose the questions you can start now, and give the page you will read for each one. You can add the others later.</p>
     ${LANES.filter((lane) => !open.has(lane.key))

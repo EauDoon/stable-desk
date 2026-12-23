@@ -692,15 +692,23 @@ summary {
   gap: 12px;
   padding: 5px 0;
 }
-.profile-switch {
+.profile-switch,
+.baseline-chip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.profile-switch {
+  display: block;
+  flex-shrink: 0;
+  max-width: min(60%, 260px);
   min-height: 34px;
   padding: 4px 12px;
 }
 .baseline-chip {
   color: var(--muted);
   font-size: 0.875rem;
-  white-space: nowrap;
 }
 .heading-actions {
   display: grid;

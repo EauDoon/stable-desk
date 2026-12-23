@@ -1,6 +1,6 @@
 # Stable Desk architecture and coverage
 
-The default local desk retains v2's static ES-module architecture: semantic HTML, responsive CSS, browser-local data and a local Node preview server. That mode has no backend/account/database dependency or AI endpoint and makes no third-party collection request. v4 adds a separate source-review surface with one stateless fetch function and browser-local state; read [its architecture and evidence boundaries](V4_REVIEW.md). It has no account, database or credential dependency. System fonts remain local.
+The default local desk retains v2's static ES-module architecture: semantic HTML, responsive CSS, browser-local data and a local Node preview server. That mode has no backend/account/database dependency or AI endpoint and makes no third-party collection request. v4 adds a separate source-review surface with one stateless fetch function and browser-local state; read [its architecture and evidence boundaries](V4_REVIEW.md). It has no account, database or credential dependency. The two font families ship with the site.
 
 | File | Responsibility |
 | --- | --- |
@@ -10,7 +10,13 @@ The default local desk retains v2's static ES-module architecture: semantic HTML
 | `src/workflow-ui.js` | Scoped manual editor forms, assumption cards, revision previews and history markup |
 | `src/app.js` | Four views, native dialogs, escaped rendering, drafts, browser persistence, locks, conflict/rebase, recovery and focus on view change |
 | `src/version.js` | The application version, mirroring `package.json` for the no-bundler static site |
-| `src/styles.css` | Responsive visual system; no external fonts |
+| `src/styles.css` | The shared visual system for all four pages: colour tokens with one light and one dark value, type, controls and layout |
+| `src/theme.js` | Applies the saved light or dark choice before the first paint and runs the theme button |
+| `src/icons.js` | The Phosphor icon paths that the pages use |
+| `src/fonts/` | Schibsted Grotesk and IBM Plex Mono, served from the site, with their licenses |
+| `src/dates.js` | One reader-facing date style; stored records keep ISO dates |
+| `src/issuer-kit.js` | The six issuer questions, their evidence rules, the board states and the Markdown summary, derived from the casebook journal |
+| `src/issuer-kit-ui.js` | The issuer board, the start form and the evidence guide |
 | `src/review-model.js` | v4 versioned review state, hash-chained journal, bounded collection outcomes, candidate staging, idempotency, new review periods, the reviewed-candidate history and the weekly brief with inert reviewer text |
 | `src/review-store.js` | Browser-local review persistence with immutable prior copies, explicit-only replacement and new review periods |
 | `src/change-report.js` | The Markdown change report: one profile's committed events with before and after values, and the records that differ from the repository baseline, with every user value kept inert inside a list item |
@@ -24,6 +30,7 @@ The default local desk retains v2's static ES-module architecture: semantic HTML
 | `server/http.mjs` | Node adapter shared by the hosted function and the local server; always answers JSON with no-store and nosniff headers, including for a malformed body |
 | `server/collector.mjs` | Bounded extraction of one allowlisted page: no redirects, 8s timeout, 1 MB response, 20k text cap; unread bodies are released |
 | `api/check.js` | Serverless entry for the check endpoint; no state, no environment variables |
+| `data/example-casebook.json` | Two fictional issuer reviews for the README and `review:status` |
 | `data/baseline.json` | Schema-v2 fictional seed with original public context and six stable assumptions |
 | `vercel.json` | Vercel build settings and the single source of the security headers (Content-Security-Policy, framing, referrer, permissions) |
 | `scripts/build.mjs` | Validates the seed and replay, then copies the app, data, docs, `CHANGELOG.md` and `LICENSE` into `dist/` |
@@ -35,6 +42,7 @@ The default local desk retains v2's static ES-module architecture: semantic HTML
 | `scripts/check-version.mjs` | Agreement of `package.json`, the lockfile, `src/version.js`, `CHANGELOG.md` and a release tag, and no stray version literals |
 | `scripts/release-notes.mjs` | One version's `CHANGELOG.md` section as release notes |
 | `scripts/change-report.mjs` | `npm run report:changes`: the change report for any desk import file, on stdout |
+| `scripts/review-status.mjs` | `npm run review:status`: the state of each issuer question in a casebook backup, with an exit code for scripts |
 | `scripts/server.mjs` | Dev and preview server with strict arguments, the same check endpoint behind a stricter loopback origin guard, and the `vercel.json` headers |
 | `scripts/smoke.mjs` | Build smoke against `dist/` on both viewports, failing on JavaScript errors and policy violations |
 

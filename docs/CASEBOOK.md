@@ -2,6 +2,30 @@
 
 Open **Review casebook** from the research desk or Source review. This workspace records a human review of a specific question. Every change is local to the browser. Use synthetic data for practice.
 
+## Review a stablecoin issuer
+
+**Issuer reviews** at the top of the casebook turns the six usual questions about a stablecoin into cases. Choose **Start an issuer review**, name the token, and pick the questions you can start now. Each one becomes a normal case with its own sources, evidence age limit, history and sign-off, so everything below applies to it.
+
+The board shows one row for each issuer and one cell for each question:
+
+| Cell | Meaning |
+| --- | --- |
+| Start | No case is open for this question. Choose the cell to add it. |
+| Evidence needed | A source has no current supporting passage. |
+| Contradicted | The latest passage from a source contradicts the answer. |
+| Ready to sign | The evidence meets the requirement. A second person can sign. |
+| Signed off | The answer was accepted and its evidence is in date. The cell shows the last valid day. |
+| Review due | The answer was accepted, and its review date has arrived. |
+| Reopened | The answer was accepted earlier. The evidence has since aged or changed. |
+| On hold | The latest decision is a hold. |
+| Archived | The case is retired. |
+
+The evidence guide in each case lists what to look for, when to stop, and the text of rules that set a public standard, with the date those texts were read. It is a reading aid. Check which rules apply to the issuer.
+
+**Download summary** writes one Markdown file with every question, source, passage, date, sign-off and decision digest. `npm run review:status -- casebook.json` reports the same states from an exported backup. Use `--on YYYY-MM-DD` to ask about another day.
+
+A case belongs to a review through its ID, `kit.<review>.<question>`. The journal format is unchanged, and version 5.11.0 opens these cases as ordinary cases.
+
 ## First case
 
 1. Open a case. Write a question that can be answered from the documents, choose its owner and review deadline, and set the evidence age limit. Select sources from the public catalogue or enter their HTTPS references. Specify how many distinct publisher labels and hosts must provide support. A question about one issuing authority can use one.
@@ -208,7 +232,7 @@ Open earlier journals directly in 5.7. The first access failure or linked retry 
 
 ## Plan evidence renewals
 
-A case's review deadline can be months away even though its evidence expires next week. Open **Evidence renewals** in the current casebook. The default window includes overdue supporting observations and those that first become stale within the next seven UTC days. Choose 0–90 days and **Update renewal window**. Zero includes observations first stale today and those already overdue. Each row identifies the case, responsible owner, registered source, prior passage and its first stale date. The planner uses the loaded workspace and the device's current UTC day. Historical case views preserve their saved cutoffs.
+A case's review deadline can be months away even though its evidence expires next week. Open **Evidence renewals** in the current casebook. The default window includes overdue supporting observations and those that first become stale within the next seven UTC days. Choose 0 to 90 days and **Update renewal window**. Zero includes observations first stale today and those already overdue. Each row identifies the case, responsible owner, registered source, prior passage and its first stale date. The planner uses the loaded workspace and the device's current UTC day. Historical case views preserve their saved cutoffs.
 
 The evidence window includes its last valid day. For an observation on November 25 with a 30-day window, December 25 remains valid and December 26 is the first stale day. The due date of the case has no bearing on that calculation. Sources lacking a supporting observation stay in ordinary case review. An edition with an open access retry goes through **Source access history**. Replacing a source retires that edition from the renewal list.
 

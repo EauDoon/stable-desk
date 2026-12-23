@@ -17,6 +17,15 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ## [Unreleased]
 
+## [5.12.0] - 2026-12-23
+
+### Added
+
+- Review a stablecoin issuer with six ready questions: reserves, redemption, authorisation, token control, liquidity and holder rights. Each one opens as a normal case with suggested evidence rules and a guide to what to look for. A board shows the state of every question for every issuer.
+- Download one Markdown summary of an issuer review, with its passages, dates, sign-offs and decision digests.
+- `npm run review:status` reports the same states from a casebook backup and returns an exit code for scripts. `data/example-casebook.json` is a fictional file to try it on.
+- Dark theme on all four pages. It follows the system until the reader chooses.
+- Browser tests check all four pages against the WCAG A and AA rules in both themes.
 - Review all profiles from an exported workspace in one Markdown report with `report:changes -- export.json --all-profiles`.
 
 - Casebook backup previews show how many events a restore would add and identify the first missing or different event before confirmation.
@@ -25,6 +34,21 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 - Verify up to 20 independently pinned decision packets offline and export one JSON receipt without case passages or file paths.
 - Return a distinct usage exit status for mistyped decision-verifier commands.
+
+### Changed
+
+- All four pages share one header, one navigation and one visual system, with larger text. The casebook starts with the issuer board, and keeps the actions for a case above its history.
+- Dates read as `23 Dec 2026` on every page. Files, journals and date inputs keep ISO dates.
+- The pages serve their own fonts, Schibsted Grotesk and IBM Plex Mono.
+- The test suite uses `@playwright/test` 1.66.0, and the workflows use `actions/setup-node` 7.2.0.
+
+### Fixed
+
+- The review page no longer offers to start again when the saved review is unreadable. That button could only fail; the page now shows the recovery step alone.
+- The atlas no longer states an old count of public sources.
+- The source review and atlas pages link to every other page.
+- Source buttons in the evidence list no longer sit inside the control that opens the record, which hid them from some assistive technology.
+- Long values in the event history wrap inside the dialog.
 
 ## [5.11.0] - 2026-12-03
 
