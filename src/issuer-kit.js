@@ -327,12 +327,16 @@ export function openReview(book, review, at = new Date().toISOString()) {
   return appendCommands(book, commands, at);
 }
 
+// A contradiction stays one after it ages or its page goes offline. Only a new
+// passage from that source can answer it.
+const isAgainst = (row) => row.latest?.stance === "contradicts";
+const conditionOf = (row) => (isAgainst(row) ? "contradicts" : row.condition);
+
 function cellState(item, result, on) {
   if (item.archived) return "archived";
   if (result.status === "current") return item.due <= on ? "due" : "current";
   if (result.status === "held") return "held";
-  if (result.coverage.some((row) => row.condition === "contradicts"))
-    return "contradicted";
+  if (result.coverage.some(isAgainst)) return "contradicted";
   if (result.status === "reopened") return "reopened";
   return result.blockers.length ? "missing" : "ready";
 }
@@ -347,7 +351,7 @@ const CONDITIONS = [
 
 function cellDetail(item, result, state) {
   const count = (condition) =>
-    result.coverage.filter((row) => row.condition === condition).length;
+    result.coverage.filter((row) => conditionOf(row) === condition).length;
   const parts = [
     `${count("supports")} of ${plural(result.coverage.length, "source")} in support`,
   ];
@@ -440,7 +444,7 @@ export function issuerSummary(book, reviewId, on = today()) {
       lines.push(
         `- Source: ${mdInline(source.title)}, ${mdInline(source.publisher)}, ${linkOf(source.url)}`,
         latest
-          ? `  - ${mdInline(condition)}, observed ${showDay(latest.observed)} at ${mdInline(latest.locator)}, recorded by ${mdInline(latest.actor)}`
+          ? `  - ${mdInline(condition === latest.stance ? condition : `${latest.stance} (${condition})`)}, observed ${showDay(latest.observed)} at ${mdInline(latest.locator)}, recorded by ${mdInline(latest.actor)}`
           : "  - No observation recorded",
       );
       if (latest) lines.push(`  - Excerpt: ${mdInline(latest.excerpt)}`);

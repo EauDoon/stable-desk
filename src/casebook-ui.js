@@ -764,18 +764,12 @@ function render(focus = false) {
   handoff.refresh(book, through !== null, cases);
   renewals.refresh(renderedDay, through !== null);
   notices.refresh(renderedDay, through !== null);
-  if (focus) app.querySelector("[data-case-heading]")?.focus();
+  if (focus) goTo(app.querySelector("[data-case-heading]"));
 }
 
 // The worked example sits at the end of the page. Its steps change the case
 // record above it, so bring the panel back into view after each one.
-function showExample() {
-  const heading = app.querySelector("#issuer-review h2");
-  if (!heading) return;
-  heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
-  heading.closest("section").scrollIntoView({ block: "start" });
-}
+const showExample = () => goTo(app.querySelector("#issuer-review h2"));
 
 // A sleeping tab can cross a UTC deadline while an operator has a form open.
 // Update the calculated sections without replacing their in-progress fields.
@@ -843,6 +837,22 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// The page is inert while a step runs, and an inert heading cannot take
+// focus. Keep the destination until the step ends.
+let destination = null;
+function goTo(heading) {
+  destination = heading;
+  if (!busy) arrive();
+}
+function arrive() {
+  const heading = destination;
+  destination = null;
+  if (!heading?.isConnected) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start" });
+}
+
 async function act(fn) {
   if (busy) return;
   busy = true;
@@ -856,6 +866,7 @@ async function act(fn) {
   } finally {
     app.inert = false;
     busy = false;
+    arrive();
   }
 }
 
