@@ -27,12 +27,8 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 - Dark theme on all four pages. It follows the system until the reader chooses.
 - Browser tests check all four pages against the WCAG A and AA rules in both themes.
 - Review all profiles from an exported workspace in one Markdown report with `report:changes -- export.json --all-profiles`.
-
 - Casebook backup previews show how many events a restore would add and identify the first missing or different event before confirmation.
-
-- Clear outdated restore previews and reset or rollover confirmations after a review changes. A refused restore keeps the current review and its pending choices.
-
-- Verify up to 20 independently pinned decision packets offline and export one JSON receipt without case passages or file paths.
+- Verify up to 20 independently pinned decision packets offline, compare them with a saved casebook, and export one JSON receipt without case passages or file paths.
 - Return a distinct usage exit status for mistyped decision-verifier commands.
 
 ### Changed
@@ -44,6 +40,7 @@ Version 3 was never released. Its hosted pilot is preserved, unmerged, on the
 
 ### Fixed
 
+- Clear outdated restore previews and reset or rollover confirmations after a review changes. A refused restore keeps the current review and its pending choices.
 - The review page no longer offers to start again when the saved review is unreadable. That button could only fail; the page now shows the recovery step alone.
 - The atlas no longer states an old count of public sources.
 - The source review and atlas pages link to every other page.
