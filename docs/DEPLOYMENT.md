@@ -6,7 +6,7 @@
 
 **06-10-2026, local v4.1 candidate (superseded by the 09-10-2026 entry):** the review queue and direct adopted-workspace handoff have not been pushed or deployed. The records below describe earlier releases and do not establish v4.1 hosted acceptance. No hosting configuration or environment variable change is required by this iteration.
 
-**October 4 update (v4.0 live):** `https://stable-desk.vercel.app` now serves v4.0 from `780d4070c331` (one commit on top of v2's history). Direct requests from this execution environment confirm:
+**October 4 update (v4.0 live):** `https://stable-desk.vercel.app` now serves v4.0 from `c72a2b4dd634` (one commit on top of v2's history). Direct requests from this execution environment confirm:
 
 - `/` returns 200 and the research desk title.
 - `/review.html` returns 200 and the source-review title.
@@ -29,7 +29,7 @@ The app is a static build. [vercel.json](https://github.com/EauDoon/stable-desk/
 
 Vercel publication was requested. The connected account returned one team (its display name, slug and team ID were recorded at the time; this public guide uses the placeholders `<team>` and `<team-slug>`), and no projects. No existing project can be linked yet. The deployment connector returned `MCP tool deploy_to_vercel was not returned by tools/list` (`UNAVAILABLE`). The execution environment had no authenticated Vercel CLI session: `whoami` reports `Logged out`. CLI login failed before producing an authorization URL with `TypeError: fetch failed`; an independent request to `api.vercel.com` received proxy HTTP 403, including with the supported additional network permission. No credentials were created and no auth permissions were changed. No Vercel deployment, production URL or live verification is claimed here.
 
-The application is unchanged from verified v2 commit `224846c6ce03faadd54d9b6b2c0a397befa928f8`. This follow-up adds deployment configuration and instructions. The repository's latest commit includes that configuration. No paid upgrade, domain purchase or access-protection change is required by this configuration.
+The application is unchanged from verified v2 commit `eea209a16bca5373b7d98b8aab3023a7469a8a63`. This follow-up adds deployment configuration and instructions. The repository's latest commit includes that configuration. No paid upgrade, domain purchase or access-protection change is required by this configuration.
 
 ## Resume with authorized access
 

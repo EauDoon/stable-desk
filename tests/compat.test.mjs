@@ -17,7 +17,7 @@ import {
 import { listArchives, pruneArchives } from "../src/archive-store.js";
 
 // Both fixtures were generated on 09-10-2026 by the v4.1.0 modules (commit
-// 436f5e1), in exactly the form v4.1 writes to browser storage:
+// 7269dda), in exactly the form v4.1 writes to browser storage:
 // - v4.1-desk-workspace.json is a `stable-desk:v2` value: a reviewed decision,
 //   a claim revision with its source check, an unchanged check and a second
 //   profile (7 events).
