@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   },
   "dependencies": {
     "cheerio": "1.2.0"
